@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FluentFinance · Buste paga</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{
+  --s-ink:#0B0F14; --s-ink2:#1E2733; --s-ink3:#3C4A5A;
+  --s-mut:#647387; --s-mut2:#93A0B0;
+  --s-paper:#F2F5F0; --s-card:#FFFFFF; --s-card2:#F8FAF7; --s-card3:#EEF2EC;
+  --s-line:#DFE5DC; --s-line2:#CBD3C5;
+  --s-em:#059669; --s-em-d:#047857; --s-em-l:#10B981;
+  --s-em-50:#ECFDF5; --s-em-100:#D1FAE5;
+  --s-blue:#2563EB; --s-blue-50:#EFF6FF;
+  --s-amb:#B45309; --s-amb-50:#FFFBEB; --s-amb-100:#FEF3C7;
+  --s-red:#DC2626; --s-red-50:#FEF2F2;
+  --s-shadow:0 1px 2px rgba(11,15,20,.05),0 10px 28px rgba(11,15,20,.07);
+  --s-shadow-sm:0 1px 2px rgba(11,15,20,.05);
+  --s-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --s-disp:'Space Grotesk',system-ui,sans-serif;
+  --s-body:'Inter',system-ui,sans-serif;
+  --s-r:14px; --s-r-sm:9px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--s-paper);color:var(--s-ink);font-family:var(--s-body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font-family:inherit}
+.sa-top{position:sticky;top:0;z-index:50;background:#fff;border-bottom:1px solid var(--s-line)}
+.sa-row{max-width:1500px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:12px 24px;flex-wrap:wrap}
+.sa-brand{font-family:var(--s-disp);font-size:17px;font-weight:500;letter-spacing:-.02em}
+.sa-brand b{font-weight:700}
+.sa-brand span{color:var(--s-em-d);font-weight:600}
+.sa-tabs{display:flex;gap:4px;flex-wrap:wrap}
+.sa-tabs button{border:0;background:transparent;font-size:13.5px;font-weight:500;color:var(--s-mut);padding:8px 13px;border-radius:9px;cursor:pointer}
+.sa-tabs button:hover{background:var(--s-card3);color:var(--s-ink2)}
+.sa-tabs button[aria-current="true"]{background:var(--s-ink);color:#fff}
+.sa-tabs .n{font-family:var(--s-mono);font-size:9.5px;background:var(--s-amb-100);color:var(--s-amb);padding:0 5px;border-radius:5px;margin-left:6px}
+.sa-save{margin-left:auto;font-family:var(--s-mono);font-size:10px;color:var(--s-em-d);display:flex;align-items:center;gap:5px}
+.sa-save::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--s-em-l)}
+.sa-save.warn{color:var(--s-amb)}.sa-save.warn::before{background:var(--s-amb)}
+.sa-main{max-width:1500px;margin:0 auto;padding:22px 24px 60px}
+.sa-main h2{font-family:var(--s-disp);font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}
+.sa-main .sa-d{color:var(--s-mut);margin:0 0 18px;font-size:14px}
+.sa-page{display:none}.sa-page.on{display:block}
+@media (max-width:640px){.sa-row,.sa-main{padding-left:16px;padding-right:16px}}
+</style>
+<style>/* ===== modulo BUSTE PAGA (scope .bpz) ===== */
+.bpz{font-family:var(--s-body);color:var(--s-ink);font-size:14px}
+.bpz *{box-sizing:border-box}
+.bpz .bp-card{background:var(--s-card);border:1px solid var(--s-line);border-radius:var(--s-r);
+  box-shadow:var(--s-shadow-sm);padding:18px 20px;margin-bottom:16px}
+.bpz .bp-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 4px}
+.bpz .bp-h h3{font-family:var(--s-disp);font-size:16px;font-weight:600;margin:0;letter-spacing:-.01em}
+.bpz .bp-h .src{font-family:var(--s-mono);font-size:10px;color:var(--s-mut);background:var(--s-card3);
+  padding:2px 7px;border-radius:6px}
+.bpz .bp-d{color:var(--s-mut);font-size:13px;margin:2px 0 14px;max-width:820px}
+.bpz .bp-sp{flex:1}
+
+/* barra del mese */
+.bpz .bp-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--s-card);
+  border:1px solid var(--s-line);border-radius:var(--s-r);padding:10px 14px;margin-bottom:16px}
+.bpz .bp-mese{font-family:var(--s-disp);font-size:17px;font-weight:600;min-width:150px;text-align:center;text-transform:capitalize}
+.bpz .bp-nav{width:32px;height:32px;border-radius:8px;border:1px solid var(--s-line2);background:#fff;cursor:pointer;
+  font-size:16px;color:var(--s-ink2);display:inline-flex;align-items:center;justify-content:center}
+.bpz .bp-nav:hover{background:var(--s-card3)}
+.bpz .bp-chip{font-family:var(--s-mono);font-size:10.5px;padding:3px 8px;border-radius:6px;background:var(--s-card3);color:var(--s-ink3)}
+.bpz .bp-chip.ok{background:var(--s-em-50);color:var(--s-em-d)}
+.bpz .bp-chip.warn{background:var(--s-amb-100);color:var(--s-amb)}
+.bpz .bp-seg{display:inline-flex;border:1px solid var(--s-line2);border-radius:9px;overflow:hidden}
+.bpz .bp-seg button{border:0;background:#fff;padding:6px 12px;font-size:12.5px;cursor:pointer;color:var(--s-ink3);
+  border-right:1px solid var(--s-line)}
+.bpz .bp-seg button:last-child{border-right:0}
+.bpz .bp-seg button[aria-pressed="true"]{background:var(--s-ink);color:#fff}
+
+/* pulsanti */
+.bpz .bp-btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--s-line2);background:#fff;
+  color:var(--s-ink2);font-size:12.5px;font-weight:500;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.bpz .bp-btn:hover{background:var(--s-card3)}
+.bpz .bp-btn.pri{background:var(--s-em);border-color:var(--s-em);color:#fff}
+.bpz .bp-btn.pri:hover{background:var(--s-em-d)}
+.bpz .bp-btn.sm{padding:4px 8px;font-size:11.5px}
+.bpz .bp-btn.dan{color:var(--s-red)}
+.bpz .bp-x{border:0;background:transparent;color:var(--s-mut2);cursor:pointer;font-size:15px;padding:2px 6px;border-radius:6px}
+.bpz .bp-x:hover{background:var(--s-red-50);color:var(--s-red)}
+
+/* KPI */
+.bpz .bp-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.bpz .bp-kpi>div{background:var(--s-card);border:1px solid var(--s-line);border-radius:var(--s-r);padding:13px 16px}
+.bpz .bp-kpi .k{display:block;font-size:11.5px;color:var(--s-mut);margin-bottom:3px}
+.bpz .bp-kpi .v{font-family:var(--s-disp);font-size:22px;font-weight:600;letter-spacing:-.02em}
+.bpz .bp-kpi .s{display:block;font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2);margin-top:2px}
+.bpz .bp-kpi .hi{border-color:var(--s-em-100);background:var(--s-em-50)}
+.bpz .bp-kpi .hi .v{color:var(--s-em-d)}
+
+/* tabelle */
+.bpz .bp-tw{overflow-x:auto;border:1px solid var(--s-line);border-radius:var(--s-r-sm)}
+.bpz table.bp-t{width:100%;border-collapse:collapse;font-size:13px}
+.bpz .bp-t th{font-size:11px;font-weight:600;color:var(--s-mut);text-align:left;background:var(--s-card2);
+  padding:8px 10px;border-bottom:1px solid var(--s-line);white-space:nowrap}
+.bpz .bp-t td{padding:7px 10px;border-bottom:1px solid var(--s-line);vertical-align:middle}
+.bpz .bp-t tr:last-child td{border-bottom:0}
+.bpz .bp-t .n{text-align:right;font-family:var(--s-mono);font-size:12.5px;white-space:nowrap}
+.bpz .bp-t th.n{font-family:var(--s-body)}
+.bpz .bp-t tr.az td{background:var(--s-card3);font-family:var(--s-disp);font-weight:600;font-size:12.5px;color:var(--s-ink3)}
+.bpz .bp-t tr.sub td{background:var(--s-card2);font-weight:600}
+.bpz .bp-t tr.tot td{background:var(--s-ink);color:#fff;font-weight:600}
+.bpz .bp-t tr.click{cursor:pointer}
+.bpz .bp-t tr.click:hover td{background:var(--s-em-50)}
+.bpz .bp-t td.big{font-weight:700;color:var(--s-em-d)}
+.bpz .bp-t tr.tot td.big{color:#fff}
+.bpz .bp-t .mut{color:var(--s-mut2)}
+.bpz .bp-nm{font-weight:600}
+.bpz .bp-tag{font-family:var(--s-mono);font-size:9.5px;padding:1px 6px;border-radius:5px;margin-left:6px;
+  background:var(--s-card3);color:var(--s-mut);vertical-align:1px}
+.bpz .bp-tag.A{background:#E0F2FE;color:#0369A1}
+.bpz .bp-tag.B{background:#FCE7F3;color:#9D174D}
+.bpz .bp-tag.uff{background:var(--s-amb-50);color:var(--s-amb)}
+.bpz .bp-tag.warn{background:var(--s-amb-100);color:var(--s-amb)}
+
+/* campi: devono sembrare campi */
+.bpz input.bp-in,.bpz select.bp-in{font-family:var(--s-mono);font-size:12.5px;border:1px solid var(--s-line2);
+  background:var(--s-card2);border-radius:7px;padding:5px 8px;color:var(--s-ink);width:100%;min-width:0}
+.bpz input.bp-in:focus,.bpz select.bp-in:focus{outline:2px solid var(--s-em-l);outline-offset:-1px;background:#fff}
+.bpz input.bp-in.num{text-align:right}
+.bpz input.bp-in.txt{font-family:var(--s-body)}
+.bpz input.bp-in.w70{width:70px}.bpz input.bp-in.w90{width:90px}.bpz input.bp-in.w110{width:110px}
+.bpz .bp-mod{font-size:9px;font-weight:500;color:var(--s-em-d);background:var(--s-em-50);border-radius:4px;padding:0 4px;margin-left:4px}
+.bpz label.bp-lbl{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--s-mut)}
+.bpz .bp-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+
+/* griglia presenze */
+.bpz .bp-grid-w{overflow-x:auto;border:1px solid var(--s-line);border-radius:var(--s-r-sm)}
+.bpz table.bp-g{border-collapse:collapse;font-size:12px}
+.bpz .bp-g th,.bpz .bp-g td{border-bottom:1px solid var(--s-line);border-right:1px solid var(--s-line);padding:0;text-align:center}
+.bpz .bp-g th{background:var(--s-card2);font-size:10.5px;font-weight:600;color:var(--s-mut);padding:4px 0;min-width:34px}
+.bpz .bp-g th .wd{display:block;font-weight:400;font-size:9px;color:var(--s-mut2)}
+.bpz .bp-g th.fest,.bpz .bp-g td.fest{background:#FEF3F2}
+.bpz .bp-g th.fest{color:var(--s-red)}
+.bpz .bp-g th.sab,.bpz .bp-g td.sab{background:#F7F9F5}
+.bpz .bp-g .nm{position:sticky;left:0;z-index:2;background:#fff;text-align:left;padding:4px 10px;min-width:170px;
+  white-space:nowrap;font-size:12.5px;font-weight:600;border-right:1px solid var(--s-line2)}
+.bpz .bp-g th.nm{background:var(--s-card2);z-index:3}
+.bpz .bp-g .nm small{display:block;font-weight:400;font-family:var(--s-mono);font-size:9.5px;color:var(--s-mut2)}
+.bpz .bp-g td input{width:34px;height:30px;border:0;background:transparent;text-align:center;
+  font-family:var(--s-mono);font-size:12px;color:var(--s-ink);padding:0}
+.bpz .bp-g td input:focus{outline:2px solid var(--s-em);outline-offset:-2px;background:#fff}
+.bpz .bp-g td.has{background:var(--s-em-50)}
+.bpz .bp-g td.has input{color:var(--s-em-d);font-weight:600}
+.bpz .bp-g td.over{background:var(--s-amb-100)}
+.bpz .bp-g td.int::after{content:"";display:block;height:2px;background:var(--s-blue);margin:0 6px -2px;opacity:.55}
+.bpz .bp-g td .mk{display:flex;gap:1px;justify-content:center;height:5px;margin-top:-6px;pointer-events:none}
+.bpz .bp-g td .mk i{width:4px;height:4px;border-radius:50%}
+.bpz .bp-g i.s{background:#D97706}.bpz .bp-g i.n{background:#4F46E5}.bpz .bp-g i.d{background:#DC2626}.bpz .bp-g i.g{background:#64748B}
+.bpz .bp-g .tt{font-family:var(--s-mono);font-size:11.5px;padding:0 8px;min-width:64px;text-align:right;white-space:nowrap}
+.bpz .bp-g .act{padding:0 6px;white-space:nowrap}
+.bpz .bp-leg{display:flex;gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--s-mut);margin-top:10px;align-items:center}
+.bpz .bp-leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.bpz .bp-layer button .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px}
+
+/* avvisi */
+.bpz .bp-note{border-radius:10px;padding:10px 14px;font-size:12.5px;margin:10px 0}
+.bpz .bp-note.info{background:var(--s-blue-50);color:#1E40AF}
+.bpz .bp-note.warn{background:var(--s-amb-50);color:var(--s-amb);border:1px solid var(--s-amb-100)}
+.bpz .bp-note.ok{background:var(--s-em-50);color:var(--s-em-d)}
+.bpz .bp-empty{padding:26px;text-align:center;color:var(--s-mut);font-size:13px}
+
+/* dettaglio busta */
+.bpz .bp-det{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:820px){.bpz .bp-det{grid-template-columns:1fr}}
+.bpz .bp-righe{width:100%;border-collapse:collapse;font-size:13px}
+.bpz .bp-righe td{padding:6px 2px;border-bottom:1px dashed var(--s-line)}
+.bpz .bp-righe td:last-child{text-align:right;font-family:var(--s-mono)}
+.bpz .bp-righe td .q{font-family:var(--s-mono);font-size:11px;color:var(--s-mut2);margin-left:6px}
+.bpz .bp-righe tr.t td{border-top:2px solid var(--s-ink);border-bottom:0;font-weight:700;font-size:14.5px;padding-top:9px}
+.bpz .bp-righe tr.neg td:last-child{color:var(--s-red)}
+
+/* toast */
+.bp-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;
+  background:#0B0F14;color:#fff;font-size:13px;padding:10px 16px;border-radius:10px;transition:.2s;z-index:9999;font-family:'Inter',sans-serif}
+.bp-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* stampa del prospetto */
+#bpPrint{display:none}
+@media print{
+  body.bp-printing>*:not(#bpPrint){display:none!important}
+  body.bp-printing #bpPrint{display:block;font-family:'Inter',sans-serif;color:#000;padding:10mm}
+  #bpPrint h1{font-size:18px;margin:0 0 2px}
+  #bpPrint .sub{font-size:12px;color:#444;margin-bottom:14px}
+  #bpPrint table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:14px}
+  #bpPrint td,#bpPrint th{border-bottom:1px solid #bbb;padding:5px 4px;text-align:left}
+  #bpPrint td.n,#bpPrint th.n{text-align:right}
+  #bpPrint tr.t td{border-top:2px solid #000;font-weight:700}
+  #bpPrint .firma{margin-top:40px;display:flex;justify-content:space-between;font-size:12px}
+  .bp-pb{page-break-after:always}
+}
+
+/* caricamento fogli presenze */
+.bpz .bp-drop{border:1.5px dashed var(--s-line2);border-radius:var(--s-r-sm);padding:14px 16px;display:flex;align-items:center;
+  gap:14px;flex-wrap:wrap;background:var(--s-card2);margin-bottom:14px;transition:.15s}
+.bpz .bp-drop.over{border-color:var(--s-em);background:var(--s-em-50)}
+.bpz .bp-drop .tx{flex:1;min-width:240px;font-size:12.5px;color:var(--s-mut)}
+.bpz .bp-drop .tx b{color:var(--s-ink2);font-size:13.5px;display:block;font-weight:600;margin-bottom:2px}
+.bpz .bp-imp{border:1px solid var(--s-em-100);background:#fff;border-radius:var(--s-r);padding:16px 18px;margin-bottom:16px;
+  box-shadow:0 0 0 4px var(--s-em-50)}
+.bpz .bp-imp tr.no td{color:var(--s-mut2)}
+.bpz .bp-imp tr.amb td:first-child::after{content:"due schede con questo nome";font-family:var(--s-mono);font-size:9.5px;
+  background:var(--s-amb-100);color:var(--s-amb);border-radius:5px;padding:1px 6px;margin-left:6px}
+
+/* valori corretti a mano nel riepilogo (diversi dalle presenze caricate) */
+.bpz .bp-t td.man{background:#F5F3FF;color:#6D28D9;font-weight:600}
+.bpz .bp-t tr.click:hover td.man{background:#EDE9FE}
+.bpz .bp-tag.man{background:#EDE9FE;color:#6D28D9}
+.bpz .bp-note.man{background:#F5F3FF;color:#5B21B6;border:1px solid #DDD6FE;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.bpz .bp-righe tr.ed td{vertical-align:top;padding-top:8px;padding-bottom:8px}
+.bpz .bp-righe tr.ed.man td{background:#FAF8FF}
+.bpz .bp-righe tr.ed.man td:last-child{color:#6D28D9;font-weight:600}
+.bpz .bp-edl{display:flex;align-items:center;gap:8px}
+.bpz .bp-mantag{font-family:var(--s-mono);font-size:9.5px;background:#EDE9FE;color:#6D28D9;border-radius:5px;padding:1px 6px}
+.bpz .bp-edr{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px}
+.bpz .bp-ed{display:inline-flex;align-items:center;gap:4px}
+.bpz .bp-ed i,.bpz .bp-edr i.x{font-style:normal;font-family:var(--s-mono);font-size:11px;color:var(--s-mut2)}
+.bpz .bp-ed.man input.bp-in{background:#F5F3FF;border-color:#A78BFA;color:#6D28D9;font-weight:600}
+.bpz .bp-ed.man i{color:#7C3AED}
+.bpz .bp-edf{font-family:var(--s-mono);font-size:10.5px;color:#7C3AED;margin-top:5px;display:flex;align-items:center;gap:8px}
+</style>
+</head>
+<body>
+<header class="sa-top"><div class="sa-row">
+  <div class="sa-brand"><b>Fluent</b>Finance · <span>Buste paga</span></div>
+  <nav class="sa-tabs" id="saTabs"></nav>
+  <span class="sa-save" id="saSave">salvato</span>
+</div></header>
+<main class="sa-main" id="saMain"></main>
+<script>
+/* ═════════════════ modulo BUSTE PAGA ═════════════════
+   Calcolo delle paghe del mese dipendente per dipendente:
+     · giornate e ore ordinarie (giornata da 8 ore, a giornata / a ore / fisso mensile)
+     · ore extra: straordinario, notturno, domenica e festivi, a tariffa oraria
+     · ratei di 13ª e 14ª, quota mensile
+     · provvigione sui lavori nuovi acquisiti (20% dell'imponibile del primo anno)
+     · rimborsi, altre voci e acconti già dati
+   Lo stesso codice gira dentro FluentFinance e nella copia autonoma: cambia
+   solo chi gli dice quale azienda è selezionata e dove disegnare.
+   Archivio: localStorage "fluentfinance_paghe_v1".                       */
+(function(){
+"use strict";
+
+const LS = "fluentfinance_paghe_v1";
+const AZ = { A:"Sanitech", B:"NSA" };
+const MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto",
+              "settembre","ottobre","novembre","dicembre"];
+const GS = ["dom","lun","mar","mer","gio","ven","sab"];
+const LAYERS = [
+  { k:"o", label:"Ore ordinarie", col:"#059669" },
+  { k:"s", label:"Straordinario", col:"#D97706" },
+  { k:"n", label:"Notturno",      col:"#4F46E5" },
+  { k:"d", label:"Domenica e festivi", col:"#DC2626" },
+  { k:"g", label:"Permessi e ferie", col:"#64748B" }
+];
+const MODI = {
+  unica:    "Tutta nel mese di acquisizione",
+  mensile:  "Divisa in 12 mesi",
+  fatturato:"Sul fatturato di ogni mese"
+};
+
+/* ── anagrafica di partenza (comunicata da Omar, ottobre 2026) ──
+   tariffa: €/giorno (giornaliera), €/ora (oraria), €/mese (mensile)
+   ratei:   quota mensile di 13ª + 14ª                              */
+const SEED = [
+  { id:"sabino",    nome:"Labarile Sabino",     az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:55, ratei:238 },
+  { id:"daniele",   nome:"Firera Daniele",      az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:55, ratei:144 },
+  { id:"gianni",    nome:"Alecci Giovanni",     az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:60, ratei:238 },
+  { id:"luca",      nome:"Lo Medico Luca",      az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:55, ratei:238 },
+  { id:"rosanna",   nome:"Di Raimondo Rosanna", az:"A", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true },
+  { id:"omar-a",    nome:"Bosco Omar",          az:"A", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true },
+  { id:"salvatore", nome:"Bosco Salvatore",     az:"B", ruolo:"tecnico", tipo:"giornaliera", tariffa:0,  ratei:0, daCompletare:true },
+  { id:"giacomo",   nome:"Aprile Giacomo",      az:"B", ruolo:"tecnico", tipo:"giornaliera", tariffa:50, ratei:136 },
+  { id:"amici",     nome:"Amici Giuseppe",      az:"B", ruolo:"tecnico", tipo:"mensile",     tariffa:200, ratei:0 },
+  { id:"belluardo", nome:"Belluardo Salvo",     az:"B", ruolo:"ufficio", tipo:"oraria",      tariffa:6.25, ratei:134 },
+  { id:"omar-b",    nome:"Bosco Omar",          az:"B", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true },
+  /* nel foglio presenze Sanitech di settembre 2026; da ottobre non lavora più */
+  { id:"marletta",  nome:"Marletta Salvatore",  az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:0,  ratei:0, daCompletare:true, al:"2026-09" }
+];
+const TARIFFE = { oreGiorno:8, s:9.5, n:9, d:9.8, ps:25, pn:20, pd:30, provv:20,
+  arr:0,          // arrotondamento per difetto delle ore extra di ogni giorno, in minuti (0 = nessuno)
+  pagaGiust:1 };  // permessi, ferie e giustificativi pagati come ore ordinarie
+
+/* ───────────────────────── stato ───────────────────────── */
+function oggiKey(){ const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0"); }
+function nuovo(){
+  return { v:1, mese:oggiKey(), az:"", layer:"o", sel:null,
+           tariffe:Object.assign({}, TARIFFE),
+           dip:SEED.map(d => Object.assign({ attivo:true, sig:"" }, d)),
+           seedVisti:SEED.map(d => d.id),
+           mesi:{}, contratti:[] };
+}
+let S = nuovo();
+function carica(){
+  try {
+    const r = localStorage.getItem(LS);
+    if (r){ const s = JSON.parse(r); if (s && s.dip) S = s; }
+  } catch(e){}
+  migra();
+}
+/* i dipendenti aggiunti al seme in una versione successiva entrano una volta
+   sola, senza toccare quello che è già stato scritto a mano */
+function migra(){
+  S.tariffe = Object.assign({}, TARIFFE, S.tariffe || {});
+  S.mesi = S.mesi || {}; S.contratti = S.contratti || [];
+  S.seedVisti = S.seedVisti || S.dip.map(d => d.id);
+  SEED.forEach(d => {
+    if (S.seedVisti.indexOf(d.id) >= 0) return;
+    S.seedVisti.push(d.id);
+    /* se al primo caricamento del foglio il nome era stato scartato,
+       ora che il dipendente esiste lo si abbina di nuovo */
+    const mn = S.mappaNomi && S.mappaNomi[normNome(d.nome)];
+    if (mn === "__ignora") delete S.mappaNomi[normNome(d.nome)];
+    if (!S.dip.some(x => x.id === d.id)) S.dip.push(Object.assign({ attivo:true, sig:"" }, d));
+  });
+  if (!S.layer) S.layer = "o";
+  if (!/^\d{4}-\d{2}$/.test(S.mese || "")) S.mese = oggiKey();
+}
+let tSave = null;
+function salva(){
+  clearTimeout(tSave);
+  tSave = setTimeout(scarica, 300);
+  segnala("save");
+}
+function scarica(){
+  clearTimeout(tSave); tSave = null;
+  try { localStorage.setItem(LS, JSON.stringify(S)); segnala("ok"); }
+  catch(e){ segnala("warn"); }
+}
+window.addEventListener("pagehide", () => { if (tSave) scarica(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden && tSave) scarica(); });
+let onSave = null;
+function segnala(k){ if (onSave) onSave(k); }
+
+/* ───────────────────────── utilità ───────────────────────── */
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const r2 = n => Math.round((n || 0) * 100) / 100;
+const eur = n => (n < 0 ? "−" : "") + Math.abs(r2(n)).toLocaleString("it-IT", { minimumFractionDigits:2, maximumFractionDigits:2 }) + " €";
+const eur0 = n => n ? eur(n) : '<span class="mut">—</span>';
+const ore = n => n ? (Math.round(n * 100) / 100).toLocaleString("it-IT") : '<span class="mut">—</span>';
+function num(v){
+  if (typeof v === "number") return isFinite(v) ? v : 0;
+  const s = String(v == null ? "" : v).trim().replace(/\s|€/g, "");
+  if (!s) return 0;
+  if (window.numFlex) return window.numFlex(s);
+  const t = s.indexOf(",") >= 0 ? s.replace(/\./g, "").replace(",", ".") : s;
+  const n = parseFloat(t); return isFinite(n) ? n : 0;
+}
+const fmtIn = n => n ? String(r2(n)).replace(".", ",") : "";
+function meseLabel(k){ const [y, m] = k.split("-"); return MESI[+m - 1] + " " + y; }
+function meseShift(k, d){
+  let [y, m] = k.split("-").map(Number); m += d;
+  while (m < 1){ m += 12; y--; } while (m > 12){ m -= 12; y++; }
+  return y + "-" + String(m).padStart(2, "0");
+}
+function giorniDi(k){ const [y, m] = k.split("-").map(Number); return new Date(y, m, 0).getDate(); }
+function pasqua(y){
+  const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),
+        g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,
+        l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),
+        mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;
+  return new Date(y, mo - 1, da);
+}
+const FESTE = { "01-01":"Capodanno","01-06":"Epifania","04-25":"Liberazione","05-01":"Festa del lavoro",
+  "06-02":"Festa della Repubblica","08-15":"Ferragosto","11-01":"Ognissanti","12-08":"Immacolata",
+  "12-25":"Natale","12-26":"Santo Stefano" };
+function festa(y, m, d){
+  const k = String(m).padStart(2,"0") + "-" + String(d).padStart(2,"0");
+  if (FESTE[k]) return FESTE[k];
+  const p = pasqua(y); p.setDate(p.getDate() + 1);
+  if (p.getMonth() + 1 === m && p.getDate() === d) return "Lunedì dell'Angelo";
+  return "";
+}
+function giorni(k){
+  const [y, m] = k.split("-").map(Number), out = [];
+  for (let d = 1; d <= giorniDi(k); d++){
+    const wd = new Date(y, m - 1, d).getDay();
+    out.push({ d, wd, dom: wd === 0, sab: wd === 6, festa: festa(y, m, d) });
+  }
+  return out;
+}
+function normNome(s){
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/&/g, " e ").replace(/[^a-z0-9]+/g, " ").trim()
+    .replace(/\s+(s\s?r\s?l\s?s|s\s?r\s?l|s\s?n\s?c|s\s?a\s?s|s\s?p\s?a|soc\s?coop.*)$/, "").trim();
+}
+function somiglia(a, b){
+  a = normNome(a); b = normNome(b);
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.replace(/ /g,"") === b.replace(/ /g,"")) return 0.98;
+  if ((a.length >= 5 && b.includes(a)) || (b.length >= 5 && a.includes(b))) return 0.9;
+  const bi = s => { const o = []; s = s.replace(/ /g, ""); for (let i = 0; i < s.length - 1; i++) o.push(s.slice(i, i + 2)); return o; };
+  const x = bi(a), y = bi(b); let inter = 0; const yy = y.slice();
+  x.forEach(g => { const i = yy.indexOf(g); if (i >= 0){ inter++; yy.splice(i, 1); } });
+  return (2 * inter) / (x.length + y.length || 1);
+}
+let toastT = null;
+function toast(msg){
+  let t = document.getElementById("bpToast");
+  if (!t){ t = document.createElement("div"); t.id = "bpToast"; t.className = "bp-toast"; document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600);
+}
+
+/* ───────────────────────── accesso ai dati del mese ───────────────────────── */
+function mese(k){
+  k = k || S.mese;
+  return S.mesi[k] || (S.mesi[k] = { pres:{}, voci:{} });
+}
+function presDi(id, k){ const m = mese(k); return m.pres[id] || (m.pres[id] = {}); }
+function vociDi(id, k){ const m = mese(k); return m.voci[id] || (m.voci[id] = { acconti:0, rimborsi:0, altre:[], ratei:null }); }
+function dip(id){ return S.dip.find(d => d.id === id); }
+function azSel(){ return OPT.azienda ? OPT.azienda() : S.az; }
+/* un dipendente con «dal»/«al» compare solo nei mesi in cui ha lavorato,
+   a meno che in quel mese non ci siano già presenze scritte */
+function inServizio(d, k){
+  k = k || S.mese;
+  if (d.dal && k < d.dal) return false;
+  if (d.al && k > d.al) return false;
+  return true;
+}
+function visibili(){
+  const az = azSel();
+  return S.dip.filter(d => (!az || d.az === az) && ((d.attivo !== false && inServizio(d)) || haDati(d.id)));
+}
+function haDati(id){
+  const m = S.mesi[S.mese]; if (!m) return false;
+  return !!(m.pres[id] && Object.keys(m.pres[id]).length);
+}
+function etichetta(d){
+  const doppio = S.dip.filter(x => normNome(x.nome) === normNome(d.nome)).length > 1;
+  return d.nome + (doppio ? " · " + AZ[d.az] : "");
+}
+
+/* ───────────────────────── provvigioni ───────────────────────── */
+function mesiFra(a, b){ const [y1,m1] = a.split("-").map(Number), [y2,m2] = b.split("-").map(Number); return (y2-y1)*12 + (m2-m1); }
+function provvDelMese(c, k){
+  if (!c.inizio) return { base:0, imp:0 };
+  const dist = mesiFra(c.inizio, k);
+  if (dist < 0 || dist > 11) return { base:0, imp:0 };
+  const p = (c.perc == null ? S.tariffe.provv : c.perc) / 100;
+  let base = 0;
+  if (c.modo === "unica") base = dist === 0 ? num(c.imponibile) : 0;
+  else if (c.modo === "mensile") base = num(c.imponibile) / 12;
+  else base = num((c.fatt || {})[k]);
+  return { base, imp:r2(base * p) };
+}
+function totaleContratto(c){
+  let base = 0, imp = 0;
+  for (let i = 0; i < 12; i++){
+    const k = meseShift(c.inizio, i), x = provvDelMese(c, k);
+    base += x.base; imp += x.imp;
+  }
+  return { base, imp };
+}
+
+/* ───────────────────────── il calcolo ───────────────────────── */
+/* ore extra di un giorno, arrotondate per difetto al passo scelto */
+function arrot(h){
+  const a = num(S.tariffe.arr);
+  if (!a || !h) return h;
+  return Math.floor(h * 60 / a + 1e-6) * a / 60;
+}
+function calcola(id, k){
+  k = k || S.mese;
+  const d = dip(id), T = S.tariffe, pres = presDi(id, k), v = vociDi(id, k);
+  const og = num(T.oreGiorno) || 8;
+  const gg = giorni(k);
+  let presenze = 0, oOrd = 0, auto = 0, s = 0, n = 0, dm = 0, gOre = 0, gGiorni = 0, scarto = 0;
+  const codici = {};
+  gg.forEach(g => {
+    const c = pres[g.d]; if (!c) return;
+    const o = num(c.o), cs = num(c.s), cn = num(c.n), cd = num(c.d), cg = num(c.g);
+    if (o || cs || cn || cd) presenze++;
+    const ord = Math.min(o, og);
+    oOrd += ord;
+    /* le ore extra si arrotondano giorno per giorno: i minuti di scarto
+       si contano a parte per poterlo dire nel dettaglio */
+    const sx = cs + Math.max(0, o - og);
+    const as = arrot(sx), an = arrot(cn), ad = arrot(cd);
+    auto += arrot(Math.max(0, o - og));
+    s += as; n += an; dm += ad;
+    scarto += (sx - as) + (cn - an) + (cd - ad);
+    /* un permesso completa la giornata, non la supera */
+    if (cg){
+      const gx = Math.min(cg, Math.max(0, og - ord));
+      gOre += gx; if (gx) gGiorni++;
+      const cod = c.gc || "permesso";
+      codici[cod] = (codici[cod] || 0) + 1;
+    }
+  });
+  /* correzioni a mano dal riepilogo: sostituiscono il totale del mese
+     ricavato dalle presenze (o dal foglio caricato), che resta in «fonte»
+     per mostrarlo accanto e poterci tornare */
+  const fonte = { o:oOrd, s, n, d:dm };
+  const man = {};
+  const mv = v.man || {};
+  ["o","s","n","d"].forEach(x => { if (mv[x] != null && mv[x] !== "") man[x] = num(mv[x]); });
+  if ("o" in man) oOrd = man.o;
+  if ("s" in man){ s = man.s; auto = 0; }
+  if ("n" in man) n = man.n;
+  if ("d" in man) dm = man.d;
+  if (Object.keys(man).length) scarto = 0;
+  const tar = num(d.tariffa);
+  let ordinario = 0, base = "", giust = 0, gBase = "";
+  const pagaG = !!num(T.pagaGiust);
+  if (d.tipo === "giornaliera"){
+    ordinario = oOrd / og * tar; base = r2(oOrd / og).toLocaleString("it-IT") + " gg × " + eur(tar);
+    if (pagaG){ giust = gOre / og * tar; gBase = r2(gOre / og).toLocaleString("it-IT") + " gg × " + eur(tar); }
+  } else if (d.tipo === "oraria"){
+    ordinario = oOrd * tar; base = ore(oOrd) + " h × " + eur(tar);
+    if (pagaG){ giust = gOre * tar; gBase = ore(gOre) + " h × " + eur(tar); }
+  } else { ordinario = tar; base = "fisso mensile"; }
+  const sTot = s;
+  const eS = sTot * num(T.s), eN = n * num(T.n), eD = dm * num(T.d);
+  const extra = eS + eN + eD;
+  const rateiDef = (presenze > 0 || gGiorni > 0 || d.tipo === "mensile") ? num(d.ratei) : 0;
+  const ratei = v.ratei != null && v.ratei !== "" ? num(v.ratei) : rateiDef;
+  const contr = S.contratti.filter(c => c.dip === id).map(c => Object.assign({ c }, provvDelMese(c, k))).filter(x => x.imp);
+  const provv = contr.reduce((a, x) => a + x.imp, 0);
+  const altre = (v.altre || []).reduce((a, x) => a + num(x.imp), 0);
+  const rimborsi = num(v.rimborsi), acconti = num(v.acconti);
+  const lordo = ordinario + giust + extra + ratei + provv + rimborsi + altre;
+  return {
+    id, d, presenze, giornate: oOrd / og, oOrd, sTot, auto, n, dm,
+    gOre, gGiorni, codici, giust:r2(giust), gBase, scarto, fonte, man,
+    ordinario:r2(ordinario), base, eS:r2(eS), eN:r2(eN), eD:r2(eD), extra:r2(extra),
+    ratei:r2(ratei), rateiMano: v.ratei != null && v.ratei !== "", rateiDef,
+    provv:r2(provv), contr, rimborsi:r2(rimborsi), altre:r2(altre), altreList:v.altre || [],
+    acconti:r2(acconti), totale:r2(lordo - acconti), mancaTariffa: !tar
+  };
+}
+function calcolaTutti(k){ return visibili().map(d => calcola(d.id, k)); }
+
+/* ───────────────────────── barra del mese ───────────────────────── */
+function barra(extra){
+  const az = azSel();
+  const segAz = OPT.azienda ? "" :
+    `<div class="bp-seg" data-bp="az">${[["","Tutte"],["A","Sanitech"],["B","NSA"]].map(([v,l]) =>
+      `<button data-az="${v}" aria-pressed="${S.az === v}">${l}</button>`).join("")}</div>`;
+  return `<div class="bp-bar">
+    <button class="bp-nav" data-bp="prev" title="Mese precedente">‹</button>
+    <span class="bp-mese">${meseLabel(S.mese)}</span>
+    <button class="bp-nav" data-bp="next" title="Mese successivo">›</button>
+    <input type="month" class="bp-in" data-bp="mese" value="${S.mese}" style="width:150px">
+    ${OPT.azienda ? `<span class="bp-chip">${az ? AZ[az] : "Sanitech e NSA"}</span>` : ""}
+    <span class="bp-sp"></span>${extra || ""}${segAz}
+  </div>`;
+}
+
+/* ═════════════════════ 1 · RIEPILOGO DEL MESE ═════════════════════ */
+function renderRiep(host){
+  const rows = calcolaTutti();
+  const tot = f => rows.reduce((a, r) => a + r[f], 0);
+  const perAz = a => rows.filter(r => r.d.az === a).reduce((s, r) => s + r.totale, 0);
+  const manca = rows.filter(r => r.mancaTariffa);
+  let h = barra(`<button class="bp-btn" data-bp="xls">Esporta Excel</button>
+                 <button class="bp-btn" data-bp="stampaTutti">Stampa tutti i prospetti</button>`);
+  h += `<div class="bp-kpi">
+    <div class="hi"><span class="k">Totale da pagare</span><span class="v">${eur(tot("totale"))}</span>
+      <span class="s">${rows.filter(r => r.totale).length} dipendenti</span></div>
+    <div><span class="k">Sanitech</span><span class="v">${eur(perAz("A"))}</span></div>
+    <div><span class="k">NSA</span><span class="v">${eur(perAz("B"))}</span></div>
+    <div><span class="k">Ore extra pagate</span><span class="v">${eur(tot("extra"))}</span>
+      <span class="s">${ore(tot("sTot") + tot("n") + tot("dm"))} h</span></div>
+    <div><span class="k">Provvigioni lavori nuovi</span><span class="v">${eur(tot("provv"))}</span></div>
+  </div>`;
+  if (manca.length) h += `<div class="bp-note warn">Manca la paga di <b>${manca.map(r => esc(etichetta(r.d))).join(", ")}</b>: il loro ordinario resta a zero finché non la scrivi in <a href="#" data-bp="goDip">Dipendenti e paghe</a>.</div>`;
+
+  h += `<div class="bp-card"><div class="bp-h"><h3>Paghe del mese</h3><span class="src">clic su una riga per il dettaglio</span></div>
+    <div class="bp-tw"><table class="bp-t"><thead><tr>
+      <th>Dipendente</th><th class="n">Presenze</th><th class="n">Giornate</th><th class="n">Ordinario</th>
+      <th class="n">Ore extra</th><th class="n">Extra €</th><th class="n">13ª + 14ª</th><th class="n">Provvigioni</th>
+      <th class="n">Rimborsi e altre</th><th class="n">Acconti</th><th class="n">Da pagare</th></tr></thead><tbody>`;
+  ["A","B"].forEach(a => {
+    const rr = rows.filter(r => r.d.az === a);
+    if (!rr.length) return;
+    h += `<tr class="az"><td colspan="11">${AZ[a]}</td></tr>`;
+    rr.forEach(r => {
+      h += `<tr class="click" data-bp="sel" data-id="${r.id}"${S.sel === r.id ? ' style="outline:2px solid var(--s-em);outline-offset:-2px"' : ""}>
+        <td><span class="bp-nm">${esc(r.d.nome)}</span>${r.d.al && r.d.al === S.mese ? '<span class="bp-tag">ultimo mese</span>' : ""}${r.d.ruolo === "ufficio" ? '<span class="bp-tag uff">ufficio</span>' : ""}${r.mancaTariffa ? '<span class="bp-tag warn">paga da inserire</span>' : ""}${Object.keys(r.man).length ? '<span class="bp-tag man" title="Giornate o ore corrette a mano: differiscono dalle presenze caricate">modificato</span>' : ""}</td>
+        <td class="n">${r.presenze || '<span class="mut">—</span>'}</td>
+        <td class="n${"o" in r.man ? " man" : ""}">${r.d.tipo === "giornaliera" ? ore(r.giornate) : (r.d.tipo === "oraria" ? (r.oOrd ? ore(r.oOrd) + " h" : '<span class="mut">—</span>') : '<span class="mut">fisso</span>')}</td>
+        <td class="n${"o" in r.man ? " man" : ""}"${r.giust ? ` title="di cui permessi e ferie ${eur(r.giust)}"` : ""}>${eur0(r.ordinario + r.giust)}</td>
+        <td class="n${["s","n","d"].some(x => x in r.man) ? " man" : ""}">${ore(r.sTot + r.n + r.dm)}</td>
+        <td class="n${["s","n","d"].some(x => x in r.man) ? " man" : ""}">${eur0(r.extra)}</td>
+        <td class="n">${eur0(r.ratei)}</td>
+        <td class="n">${eur0(r.provv)}</td>
+        <td class="n">${eur0(r.rimborsi + r.altre)}</td>
+        <td class="n">${r.acconti ? "−" + eur(r.acconti) : '<span class="mut">—</span>'}</td>
+        <td class="n big">${eur(r.totale)}</td></tr>`;
+    });
+    const s = f => rr.reduce((x, r) => x + r[f], 0);
+    h += `<tr class="sub"><td>Totale ${AZ[a]}</td><td></td><td></td><td class="n">${eur(s("ordinario") + s("giust"))}</td><td></td>
+      <td class="n">${eur(s("extra"))}</td><td class="n">${eur(s("ratei"))}</td><td class="n">${eur(s("provv"))}</td>
+      <td class="n">${eur(s("rimborsi") + s("altre"))}</td><td class="n">${s("acconti") ? "−" + eur(s("acconti")) : ""}</td><td class="n">${eur(s("totale"))}</td></tr>`;
+  });
+  if (!rows.length) h += `<tr><td colspan="11" class="bp-empty">Nessun dipendente per questa azienda.</td></tr>`;
+  else h += `<tr class="tot"><td>Totale</td><td></td><td></td><td class="n">${eur(tot("ordinario") + tot("giust"))}</td><td></td>
+      <td class="n">${eur(tot("extra"))}</td><td class="n">${eur(tot("ratei"))}</td><td class="n">${eur(tot("provv"))}</td>
+      <td class="n">${eur(tot("rimborsi") + tot("altre"))}</td><td class="n">${tot("acconti") ? "−" + eur(tot("acconti")) : ""}</td><td class="n big">${eur(tot("totale"))}</td></tr>`;
+  h += `</tbody></table></div></div>`;
+
+  const sel = rows.find(r => r.id === S.sel);
+  if (sel) h += dettaglio(sel);
+  host.innerHTML = `<div class="bpz">${h}</div>`;
+}
+
+function righeBusta(r, tutte){
+  const T = S.tariffe, out = [];
+  out.push(["Paga ordinaria", r.base, r.ordinario, "o"]);
+  if (r.gOre) out.push(["Permessi e ferie retribuiti", (r.gBase || "non pagati come ordinarie") + " · " +
+    Object.keys(r.codici).map(c => c + " " + r.codici[c] + " gg").join(", "), r.giust]);
+  if (r.sTot || tutte) out.push(["Straordinario +" + T.ps + "%", ore(r.sTot) + " h × " + eur(T.s) + (r.auto ? " (" + ore(r.auto) + " h oltre le " + T.oreGiorno + " del giorno)" : ""), r.eS, "s"]);
+  if (r.scarto > 0.005) out.push(["Minuti extra non pagati", "arrotondamento al " + (T.arr === 60 ? "ora" : T.arr + " min") + ": " + Math.round(r.scarto * 60) + " min", 0]);
+  if (r.n || tutte) out.push(["Notturno +" + T.pn + "%", ore(r.n) + " h × " + eur(T.n), r.eN, "n"]);
+  if (r.dm || "d" in r.man) out.push(["Domenica e festivi +" + T.pd + "%", ore(r.dm) + " h × " + eur(T.d), r.eD, "d"]);
+  out.push(["Ratei 13ª e 14ª", r.rateiMano ? "scritto a mano" : (r.ratei ? "quota mensile" : "nessuna presenza nel mese"), r.ratei]);
+  r.contr.forEach(x => out.push(["Provvigione · " + x.c.cliente, (x.c.perc == null ? T.provv : x.c.perc) + "% di " + eur(x.base), x.imp]));
+  if (r.rimborsi) out.push(["Rimborsi spese", "", r.rimborsi]);
+  r.altreList.forEach(x => { if (num(x.imp)) out.push([x.desc || "Altra voce", "", r2(num(x.imp))]); });
+  if (r.acconti) out.push(["Acconti già dati", "", -r.acconti]);
+  return out;
+}
+
+function dettaglio(r){
+  const v = vociDi(r.id);
+  const T = S.tariffe, og = num(T.oreGiorno) || 8;
+  const fmtH = x => x ? String(r2(x)).replace(".", ",") : "0";
+  const campo = (k, val, w, unita, fonte) => {
+    const mod = k === "gg" ? ("o" in r.man) : (k in r.man);
+    return `<span class="bp-ed${mod ? " man" : ""}"><input class="bp-in num" data-bpm="${k}" value="${fmtH(val)}" style="width:${w}px"
+      title="${mod ? "Modificato a mano · dalle presenze: " + fmtH(fonte) + " " + unita : "Dalle presenze del mese: scrivi per correggere"}"><i>${unita}</i></span>`;
+  };
+  const edita = (key, a, imp) => {
+    let q = "";
+    if (key === "o"){
+      if (r.d.tipo === "giornaliera") q = campo("gg", r.oOrd / og, 64, "gg", r.fonte.o / og) + campo("o", r.oOrd, 72, "h", r.fonte.o) + `<i class="x">× ${eur(num(r.d.tariffa))} al giorno</i>`;
+      else if (r.d.tipo === "oraria") q = campo("o", r.oOrd, 72, "h", r.fonte.o) + `<i class="x">× ${eur(num(r.d.tariffa))} l'ora</i>`;
+      else return null;
+    } else {
+      const val = key === "s" ? r.sTot : key === "n" ? r.n : r.dm;
+      const tar = key === "s" ? T.s : key === "n" ? T.n : T.d;
+      q = campo(key, val, 72, "h", r.fonte[key]) + `<i class="x">× ${eur(num(tar))}</i>` +
+        (key === "s" && r.auto && !("s" in r.man) ? `<i class="x">di cui ${fmtH(r.auto)} h oltre le ${T.oreGiorno} del giorno</i>` : "");
+    }
+    const mod = key in r.man;
+    const fonte = key === "o" && r.d.tipo === "giornaliera"
+      ? fmtH(r.fonte.o / og) + " gg · " + fmtH(r.fonte.o) + " h" : fmtH(r.fonte[key]) + " h";
+    return `<tr class="ed${mod ? " man" : ""}"><td><div class="bp-edl">${esc(a)}${mod ? `<span class="bp-mantag">modificato</span>` : ""}</div>
+      <div class="bp-edr">${q}</div>
+      ${mod ? `<div class="bp-edf">dalle presenze: ${fonte} <button class="bp-btn sm" data-bp="manReset" data-k="${key}" title="Torna al valore delle presenze">↺ ripristina</button></div>` : ""}</td>
+      <td>${eur(imp)}</td></tr>`;
+  };
+  const righe = righeBusta(r, true).map(([a, q, imp, key]) => {
+    const e = key ? edita(key, a, imp) : null;
+    return e || `<tr${imp < 0 ? ' class="neg"' : ""}><td>${esc(a)}${q ? `<span class="q">${q}</span>` : ""}</td><td>${eur(imp)}</td></tr>`;
+  }).join("");
+  const nMod = Object.keys(r.man).length;
+  const altre = (v.altre || []).map((x, i) => `<div class="bp-row" style="margin-bottom:6px">
+      <input class="bp-in txt" style="flex:1" data-bpv="altraDesc" data-i="${i}" value="${esc(x.desc || "")}" placeholder="Descrizione (es. premio, trattenuta)">
+      <input class="bp-in num w110" data-bpv="altraImp" data-i="${i}" value="${fmtIn(x.imp)}" placeholder="0,00">
+      <button class="bp-x" data-bp="altraDel" data-i="${i}" title="Togli">✕</button></div>`).join("");
+  return `<div class="bp-card" id="bpDett"><div class="bp-h"><h3>${esc(etichetta(r.d))}</h3>
+      <span class="bp-tag ${r.d.az}">${AZ[r.d.az]}</span><span class="bp-sp"></span>
+      <button class="bp-btn sm" data-bp="vaiPres">Presenze del mese</button>
+      <button class="bp-btn sm pri" data-bp="stampa" data-id="${r.id}">Stampa prospetto</button>
+      <button class="bp-x" data-bp="chiudi" title="Chiudi">✕</button></div>
+    <p class="bp-d">${r.presenze} giorni di presenza nel mese · ${ore(r.oOrd)} ore ordinarie · ${ore(r.sTot + r.n + r.dm)} ore extra.
+      Giornate e ore si correggono qui sotto: i valori cambiati restano in viola e accanto c'è quello delle presenze.</p>
+    ${nMod ? `<div class="bp-note man">${nMod === 1 ? "Un valore è stato modificato" : nMod + " valori sono stati modificati"} a mano e non corrisponde più alle presenze caricate.
+      <button class="bp-btn sm" data-bp="manReset" data-k="*">Ripristina tutto</button></div>` : ""}
+    <div class="bp-det">
+      <div><table class="bp-righe">${righe}<tr class="t"><td>Da pagare</td><td>${eur(r.totale)}</td></tr></table></div>
+      <div>
+        <div class="bp-row" style="margin-bottom:12px">
+          <label class="bp-lbl">Acconti già dati <input class="bp-in num w110" data-bpv="acconti" value="${fmtIn(v.acconti)}" placeholder="0,00"></label>
+          <label class="bp-lbl">Rimborsi spese <input class="bp-in num w110" data-bpv="rimborsi" value="${fmtIn(v.rimborsi)}" placeholder="0,00"></label>
+          <label class="bp-lbl">13ª + 14ª del mese${r.rateiMano ? '<span class="bp-mod">a mano</span>' : ""}
+            <input class="bp-in num w110" data-bpv="ratei" value="${r.rateiMano ? fmtIn(v.ratei) : ""}" placeholder="${fmtIn(r.rateiDef) || "0"}"></label>
+        </div>
+        <div style="font-size:11.5px;color:var(--s-mut);margin-bottom:6px">Altre voci (premi in più, trattenute col segno meno)</div>
+        ${altre}
+        <button class="bp-btn sm" data-bp="altraAdd">+ Aggiungi voce</button>
+      </div>
+    </div></div>`;
+}
+
+/* ═════════════════════ 2 · PRESENZE E ORE ═════════════════════ */
+function renderPres(host){
+  collegaAuto();
+  const gg = giorni(S.mese), L = LAYERS.find(l => l.k === S.layer) || LAYERS[0];
+  const ds = visibili();
+  const intOk = !!OPT.giorniInterventi;
+  const giorniInt = intOk ? OPT.giorniInterventi(S.mese) : null;
+  let h = barra(intOk ? `<button class="bp-btn" data-bp="daInt" title="Segna 8 ore nei giorni in cui il dipendente ha almeno un intervento">Prendi le giornate da Analisi interventi</button>` : "");
+  const ult = (S.fogli || []).slice(-1)[0];
+  h += `<div class="bp-drop" data-bp="drop"><div class="tx"><b>Carica un foglio presenze già pronto</b>
+      L'export del rilevatore presenze (un giorno per riga) oppure una griglia con i giorni in colonna. Excel o CSV: trascinalo qui o sceglilo.
+      ${ult ? `<br><span style="font-family:var(--s-mono);font-size:10.5px">ultimo: ${esc(ult.file)} · ${new Date(ult.at).toLocaleDateString("it-IT")}</span>` : ""}</div>
+      <label class="bp-btn pri">Scegli il file<input type="file" accept=".xls,.xlsx,.xlsm,.csv,.ods" data-bp="foglio" style="display:none"></label></div>`;
+  h += pannelloImport();
+  h += `<div class="bp-card"><div class="bp-h"><h3>Presenze e ore</h3><span class="bp-sp"></span>
+      <div class="bp-seg bp-layer" data-bp="layer">${LAYERS.map(l =>
+        `<button data-layer="${l.k}" aria-pressed="${l.k === L.k}"><span class="dot" style="background:${l.col}"></span>${l.label}</button>`).join("")}</div></div>
+    <p class="bp-d">Scrivi le ore di ogni giorno nello strato scelto qui sopra. Le ore ordinarie oltre le ${S.tariffe.oreGiorno} del giorno passano da sole a straordinario.
+      Doppio clic su una casella delle ore ordinarie la riempie con ${S.tariffe.oreGiorno} ore o la svuota.</p>
+    <div class="bp-grid-w"><table class="bp-g"><thead><tr><th class="nm">Dipendente</th>`;
+  gg.forEach(g => {
+    h += `<th class="${g.dom || g.festa ? "fest" : (g.sab ? "sab" : "")}" title="${esc(g.festa || "")}">${g.d}<span class="wd">${GS[g.wd]}</span></th>`;
+  });
+  h += `<th class="tt">${L.k === "o" ? "Giorni" : "Ore"}</th><th class="tt">Ore ${L.k === "o" ? "ord." : "tot."}</th><th class="tt">Stima €</th><th class="act"></th></tr></thead><tbody>`;
+  ["A","B"].forEach(a => {
+    const dd = ds.filter(d => d.az === a);
+    if (!dd.length) return;
+    h += `<tr><td class="nm" style="background:var(--s-card3);font-family:var(--s-disp);color:var(--s-ink3)">${AZ[a]}</td><td colspan="${gg.length + 4}" style="background:var(--s-card3)"></td></tr>`;
+    dd.forEach(d => {
+      const p = presDi(d.id), gi = giorniInt && d.sig ? (giorniInt[d.sig] || new Set()) : null;
+      h += `<tr data-id="${d.id}"><td class="nm">${esc(d.nome)}<small>${d.tipo === "giornaliera" ? eur(num(d.tariffa)) + "/giorno" : d.tipo === "oraria" ? eur(num(d.tariffa)) + "/ora" : "fisso " + eur(num(d.tariffa))}${gi ? " · " + gi.size + " gg da interventi" : ""}</small></td>`;
+      gg.forEach(g => {
+        const c = p[g.d] || {};
+        const val = num(c[L.k]);
+        const cls = [g.dom || g.festa ? "fest" : (g.sab ? "sab" : ""), val ? "has" : "",
+                     L.k === "o" && val > S.tariffe.oreGiorno ? "over" : "", gi && gi.has(g.d) ? "int" : ""].filter(Boolean).join(" ");
+        const mk = LAYERS.filter(l => l.k !== L.k && l.k !== "o" && num(c[l.k])).map(l => `<i class="${l.k}"></i>`).join("");
+        const tip = LAYERS.filter(l => num(c[l.k])).map(l => l.label + ": " + String(num(c[l.k])).replace(".", ",") + (l.k === "g" && c.gc ? " (" + c.gc + ")" : "")).join(" · ");
+        h += `<td class="${cls}"${tip ? ` title="${esc(tip)}"` : ""}><input data-g="${g.d}" value="${val ? String(r2(val)).replace(".", ",") : ""}" inputmode="decimal" autocomplete="off">${mk ? `<div class="mk">${mk}</div>` : ""}</td>`;
+      });
+      h += `<td class="tt" data-t="g"></td><td class="tt" data-t="o"></td><td class="tt" data-t="e"></td>
+        <td class="act"><button class="bp-btn sm" data-bp="fill5" title="8 ore dal lunedì al venerdì, festivi esclusi">L–V</button>
+        <button class="bp-btn sm" data-bp="fill6" title="8 ore dal lunedì al sabato, festivi esclusi">L–S</button>
+        <button class="bp-x" data-bp="svuota" title="Svuota lo strato per questo dipendente">✕</button></td></tr>`;
+    });
+  });
+  if (!ds.length) h += `<tr><td class="bp-empty" colspan="${gg.length + 5}">Nessun dipendente per questa azienda.</td></tr>`;
+  h += `</tbody></table></div>
+    <div class="bp-leg"><span><i style="background:var(--s-em-50);border:1px solid var(--s-em-100)"></i>ore inserite</span>
+      <span><i style="background:#FEF3F2"></i>domenica o festivo</span>
+      <span><i style="background:var(--s-amb-100)"></i>oltre le ${S.tariffe.oreGiorno} ore</span>
+      ${intOk ? '<span><i style="background:var(--s-blue);height:3px;opacity:.6"></i>giorno con interventi</span>' : ""}
+      <span>i pallini segnalano ore negli altri strati: <i style="background:#D97706;border-radius:50%"></i>straord. <i style="background:#4F46E5;border-radius:50%"></i>nott. <i style="background:#DC2626;border-radius:50%"></i>dom.</span></div>
+    ${gg.some(g => g.festa) ? `<div class="bp-note info">Festivi del mese: ${gg.filter(g => g.festa).map(g => g.d + " " + esc(g.festa)).join(" · ")}. Le ore lavorate di domenica o nei festivi vanno nello strato «Domenica e festivi».</div>` : ""}
+  </div>`;
+  host.innerHTML = `<div class="bpz">${h}</div>`;
+  ds.forEach(d => totRiga(host, d.id));
+}
+function totRiga(host, id){
+  const tr = host.querySelector(`.bp-g tr[data-id="${id}"]`); if (!tr) return;
+  const r = calcola(id), L = S.layer;
+  const lay = L === "o" ? r.oOrd : (L === "s" ? r.sTot : L === "n" ? r.n : r.dm);
+  tr.querySelector('[data-t="g"]').textContent = L === "o" ? String(r.presenze) : (lay ? String(r2(lay)).replace(".", ",") : "—");
+  tr.querySelector('[data-t="o"]').textContent = L === "o" ? (r.oOrd ? String(r2(r.oOrd)).replace(".", ",") : "—") : (r.sTot + r.n + r.dm ? String(r2(r.sTot + r.n + r.dm)).replace(".", ",") : "—");
+  tr.querySelector('[data-t="e"]').textContent = eur(r.ordinario + r.extra);
+}
+function riempi(id, conSab){
+  const p = presDi(id), og = num(S.tariffe.oreGiorno) || 8;
+  giorni(S.mese).forEach(g => {
+    if (g.dom || g.festa || (g.sab && !conSab)) return;
+    const c = p[g.d] || (p[g.d] = {});
+    if (!num(c.o)) c.o = og;
+  });
+}
+
+/* ═════════════════════ fogli presenze già pronti ═════════════════════
+   Due forme riconosciute:
+   · a righe (come l'export del rilevatore presenze): una riga per giorno e
+     dipendente, con colonne Data, Dipendente, Ordinario, Straordinario,
+     Notturno, eventuali colonne «calcolate» e i giustificativi;
+   · a griglia: una riga per dipendente e una colonna per giorno (1…31),
+     con le ore o un codice (F, M, P, 104…) in ogni casella.
+   Il file non scrive niente finché non si conferma l'anteprima.          */
+let IMPORT = null;          // anteprima in attesa di conferma (non si salva)
+
+/* "8:00", "07:58", "-", "7,5", 0.333 (frazione di giorno di Excel) → ore */
+function oreDa(v){
+  if (v == null) return 0;
+  if (typeof v === "number") return v > 0 && v < 1 ? v * 24 : (v > 0 ? v : 0);
+  const t = String(v).trim();
+  if (!t || t === "-" || /^-/.test(t)) return 0;
+  const m = t.match(/^(\d{1,3}):(\d{2})(?::(\d{2}))?$/);
+  if (m) return +m[1] + (+m[2]) / 60 + (m[3] ? +m[3] / 3600 : 0);
+  if (/^\d+([.,]\d+)?$/.test(t)) return num(t);
+  return 0;
+}
+const eOra = v => typeof v === "number" || /^\s*\d{1,3}(:\d{2}(:\d{2})?|[.,]\d+)?\s*$/.test(String(v == null ? "" : v));
+function dataDa(v){
+  if (v instanceof Date) return { y:v.getFullYear(), m:v.getMonth() + 1, d:v.getDate() };
+  if (typeof v === "number" && v > 30000 && v < 80000){
+    const d = new Date(Math.round((v - 25569) * 864e5)); return { y:d.getUTCFullYear(), m:d.getUTCMonth() + 1, d:d.getUTCDate() };
+  }
+  const t = String(v == null ? "" : v).trim();
+  let m = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+  if (m){ let y = +m[3]; if (y < 100) y += 2000; return { y, m:+m[2], d:+m[1] }; }
+  m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return { y:+m[1], m:+m[2], d:+m[3] };
+  return null;
+}
+function meseDaNome(nome){
+  const n = String(nome || "").toLowerCase();
+  let m = n.match(/(?:^|[^0-9])(\d{1,2})[_\-. ](20\d{2})(?:[^0-9]|$)/);
+  if (m && +m[1] >= 1 && +m[1] <= 12) return m[2] + "-" + String(+m[1]).padStart(2, "0");
+  m = n.match(/(20\d{2})[_\-. ](\d{1,2})(?:[^0-9]|$)/);
+  if (m && +m[2] >= 1 && +m[2] <= 12) return m[1] + "-" + String(+m[2]).padStart(2, "0");
+  const i = MESI.findIndex(x => n.includes(x));
+  const y = n.match(/20\d{2}/);
+  if (i >= 0 && y) return y[0] + "-" + String(i + 1).padStart(2, "0");
+  return null;
+}
+
+function leggiForma(aoa){
+  /* a righe: cerco l'intestazione con data e dipendente */
+  for (let r = 0; r < Math.min(aoa.length, 20); r++){
+    const h = (aoa[r] || []).map(x => String(x == null ? "" : x).trim().toLowerCase());
+    const cNome = h.findIndex(x => /^(dipendente|nominativo|cognome( e nome)?|operatore|lavoratore|nome)$/.test(x));
+    const cData = h.findIndex(x => /^(data|giorno|data presenza)$/.test(x));
+    if (cNome < 0 || cData < 0) continue;
+    const trova = (re, no) => h.findIndex(x => re.test(x) && !(no && no.test(x)));
+    const col = {
+      nome:cNome, data:cData,
+      o: trova(/^(ordinario|ore ordinarie|ordinarie)$/),
+      s: trova(/^straordinari/, /calcol/),
+      n: trova(/^notturn/, /calcol/),
+      oc: trova(/^ordinario calcolato/),
+      sc: trova(/^straordinario calcolato/),
+      ore: trova(/^(ore|ore lavorate|totale ore|ore totali)$/),
+      prof: trova(/^oreprofilo|^ore profilo/)
+    };
+    const gi = h.findIndex(x => /^giustific/.test(x));
+    let gf = h.findIndex((x, i) => i > gi && /^(note|descrizione|operatori)/.test(x));
+    if (gf < 0) gf = h.length;
+    col.giust = gi >= 0 ? [gi, gf] : null;
+    return righe(aoa, r, col);
+  }
+  /* a griglia: una riga d'intestazione con i giorni 1, 2, 3 … */
+  for (let r = 0; r < Math.min(aoa.length, 20); r++){
+    const row = aoa[r] || [];
+    const pos = [];
+    row.forEach((x, i) => { const n = typeof x === "number" ? x : (/^\s*\d{1,2}\s*$/.test(String(x == null ? "" : x)) ? +x : NaN); if (n >= 1 && n <= 31) pos.push([n, i]); });
+    if (pos.length < 28 || pos[0][0] !== 1) continue;
+    return griglia(aoa, r, pos);
+  }
+  return null;
+}
+
+function righe(aoa, r0, col){
+  const out = [];
+  for (let r = r0 + 1; r < aoa.length; r++){
+    const row = aoa[r]; if (!row) continue;
+    const nome = String(row[col.nome] == null ? "" : row[col.nome]).trim();
+    const dt = dataDa(row[col.data]);
+    if (!nome || !dt) continue;
+    const v = i => i >= 0 ? oreDa(row[i]) : 0;
+    const e = { nome, y:dt.y, m:dt.m, d:dt.d, o:v(col.o), s:v(col.s), n:v(col.n), oc:v(col.oc), sc:v(col.sc), g:0, gc:"" };
+    if (col.o < 0 && col.ore >= 0) e.o = v(col.ore);
+    if (col.giust){
+      /* le colonne dei giustificativi non sono sempre allineate alle
+         intestazioni: si prende il codice (testo) e le ore che ci sono */
+      for (let i = col.giust[0]; i < col.giust[1]; i++){
+        const x = row[i]; if (x == null || String(x).trim() === "" || String(x).trim() === "-") continue;
+        if (eOra(x)) e.g = Math.max(e.g, oreDa(x));
+        else if (!e.gc) e.gc = String(x).trim();
+      }
+      if (!e.gc && e.g && !(e.o || e.s || e.n)) e.gc = "giustificativo";
+      if (!e.gc) e.g = 0;
+    }
+    out.push(e);
+  }
+  return { forma:"righe", righe:out, haCalcolate: col.oc >= 0 && col.sc >= 0, haNotturno: col.n >= 0 };
+}
+
+function griglia(aoa, r0, pos){
+  const out = [], og = num(S.tariffe.oreGiorno) || 8;
+  let cNome = (aoa[r0] || []).findIndex(x => /nom|dipend|cognom|operat/i.test(String(x || "")));
+  if (cNome < 0) cNome = 0;
+  for (let r = r0 + 1; r < aoa.length; r++){
+    const row = aoa[r]; if (!row) continue;
+    let nome = String(row[cNome] == null ? "" : row[cNome]).trim();
+    if (!nome) nome = String(row.find(x => typeof x === "string" && /[a-z]{3}/i.test(x)) || "").trim();
+    if (!nome || /^(totale|tot\.?|giorno|data)$/i.test(nome)) continue;
+    pos.forEach(([d, i]) => {
+      const x = row[i]; if (x == null || String(x).trim() === "" || String(x).trim() === "-") return;
+      const e = { nome, y:0, m:0, d, o:0, s:0, n:0, oc:0, sc:0, g:0, gc:"" };
+      if (eOra(x)) e.o = oreDa(x); else { e.gc = String(x).trim(); e.g = og; }
+      out.push(e);
+    });
+  }
+  return { forma:"griglia", righe:out, haCalcolate:false, haNotturno:false };
+}
+
+/* abbinamento dei nomi del foglio ai dipendenti dell'app:
+   "Belluardo Salvatore" ↔ "Belluardo Salvo", cognome e nome in qualunque ordine */
+function punteggioNome(a, b){
+  const ta = normNome(a).split(" ").filter(Boolean), tb = normNome(b).split(" ").filter(Boolean);
+  if (!ta.length || !tb.length) return 0;
+  const usati = new Set(); let p = 0;
+  ta.forEach(x => {
+    let best = 0, bi = -1;
+    tb.forEach((y, j) => { if (usati.has(j)) return;
+      /* "Salvo" e "Salvatore": stesso inizio di almeno 4 lettere */
+      const v = x === y ? 1 : ((x.length >= 4 && y.length >= 4 && (x.startsWith(y) || y.startsWith(x))) ? 0.8
+              : (x.length >= 4 && y.length >= 4 && x.slice(0, 4) === y.slice(0, 4)) ? 0.7 : 0);
+      if (v > best){ best = v; bi = j; } });
+    if (bi >= 0){ usati.add(bi); p += best; }
+  });
+  return p / Math.max(ta.length, tb.length);
+}
+function abbina(nome){
+  const salv = (S.mappaNomi || {})[normNome(nome)];
+  if (salv === "__ignora") return { id:"__ignora", sicuro:true };
+  if (salv && dip(salv)) return { id:salv, sicuro:true };
+  const cand = S.dip.map(d => ({ d, p:punteggioNome(nome, d.nome) })).filter(x => x.p >= 0.75)
+    .sort((a, b) => b.p - a.p);
+  if (!cand.length) return { id:"", sicuro:false };
+  const top = cand.filter(x => x.p === cand[0].p);
+  if (top.length > 1){
+    const az = azSel();
+    const pref = top.find(x => x.d.az === (az || "A")) || top[0];
+    return { id:pref.d.id, sicuro:false, ambiguo:true };
+  }
+  return { id:cand[0].d.id, sicuro:true };
+}
+
+function leggiFoglio(file){
+  if (!window.XLSX){ toast("Per leggere i fogli Excel serve la connessione (libreria SheetJS)"); return; }
+  const rd = new FileReader();
+  rd.onload = () => {
+    let wb;
+    try { wb = XLSX.read(new Uint8Array(rd.result), { type:"array", cellDates:true }); }
+    catch(e){ toast("Non riesco ad aprire " + file.name); return; }
+    let ris = null;
+    for (const sn of wb.SheetNames){
+      /* testo come appare in Excel, ma le date vere restano date: il testo
+         formattato di una data può uscire all'americana (9/1/26) */
+      const ws = wb.Sheets[sn];
+      const F = XLSX.utils.sheet_to_json(ws, { header:1, defval:null, raw:false });
+      const R = XLSX.utils.sheet_to_json(ws, { header:1, defval:null, raw:true });
+      const aoa = F.map((row, i) => (row || []).map((x, j) => {
+        const r = R[i] && R[i][j];
+        return r instanceof Date ? r : (x == null ? r : x);
+      }));
+      ris = leggiForma(aoa);
+      if (ris && ris.righe.length) break;
+    }
+    if (!ris || !ris.righe.length){ toast("Nel file non ho trovato un foglio presenze riconoscibile"); return; }
+    if (ris.forma === "griglia"){
+      const mk = meseDaNome(file.name) || S.mese;
+      ris.righe.forEach(e => { e.y = +mk.slice(0, 4); e.m = +mk.slice(5); });
+      ris.meseDaNome = !!meseDaNome(file.name);
+    }
+    /* riepilogo per nome */
+    const per = {};
+    ris.righe.forEach(e => {
+      const p = per[e.nome] || (per[e.nome] = { nome:e.nome, gg:new Set(), o:0, s:0, n:0, oc:0, sc:0, g:0, codici:{} });
+      if (e.o || e.s || e.n || e.oc) p.gg.add(e.y + "-" + e.m + "-" + e.d);
+      p.o += e.o; p.s += e.s; p.n += e.n; p.oc += e.oc; p.sc += e.sc; p.g += e.g;
+      if (e.gc) p.codici[e.gc] = (p.codici[e.gc] || 0) + 1;
+    });
+    const mesi = [...new Set(ris.righe.map(e => e.y + "-" + String(e.m).padStart(2, "0")))].sort();
+    IMPORT = {
+      file:file.name, forma:ris.forma, righe:ris.righe, mesi, haCalcolate:ris.haCalcolate, meseDaNome:ris.meseDaNome,
+      modo:"separate", soloVuote:false,
+      nomi:Object.values(per).map(p => Object.assign(p, { giorni:p.gg.size, ab:abbina(p.nome) }))
+        .sort((a, b) => (b.giorni + b.g) - (a.giorni + a.g) || a.nome.localeCompare(b.nome, "it"))
+    };
+    IMPORT.nomi.forEach(p => { p.scelta = p.ab.id || ((p.giorni || p.g) ? "" : "__ignora"); });
+    if (mesi.length === 1 && mesi[0] !== S.mese){ S.mese = mesi[0]; salva(); }
+    ridisegna();
+  };
+  rd.readAsArrayBuffer(file);
+}
+
+function pannelloImport(){
+  if (!IMPORT) return "";
+  const I = IMPORT, conOre = I.nomi.filter(p => p.giorni || p.g), senza = I.nomi.filter(p => !(p.giorni || p.g));
+  const opz = sel => `<option value="">— scegli —</option><option value="__ignora"${sel === "__ignora" ? " selected" : ""}>non importare</option>` +
+    `<option value="__nuovo"${sel === "__nuovo" ? " selected" : ""}>+ aggiungi come nuovo dipendente</option>` +
+    ["A","B"].map(a => `<optgroup label="${AZ[a]}">` + S.dip.filter(d => d.az === a).map(d =>
+      `<option value="${d.id}"${d.id === sel ? " selected" : ""}>${esc(d.nome)}</option>`).join("") + `</optgroup>`).join("");
+  const daScegliere = conOre.filter(p => !p.scelta).length;
+  let h = `<div class="bp-imp"><div class="bp-h"><h3>Anteprima · ${esc(I.file)}</h3>
+      <span class="src">${I.forma === "righe" ? "un giorno per riga" : "griglia giorni × dipendenti"}</span>
+      <span class="bp-chip">${I.mesi.map(meseLabel).join(", ")}</span><span class="bp-sp"></span>
+      <button class="bp-x" data-bp="impAnnulla" title="Annulla">✕</button></div>
+    <p class="bp-d">Controlla a chi va ogni nome del foglio. La scelta si ricorda per i prossimi caricamenti. Le ore lavorate di domenica e nei festivi finiscono nello strato «Domenica e festivi», i giustificativi (ferie, permessi, legge 104…) in «Permessi e ferie».</p>`;
+  if (I.forma === "griglia" && !I.meseDaNome) h += `<div class="bp-note warn">Il nome del file non dice il mese: le ore vanno in <b>${meseLabel(I.mesi[0])}</b>, il mese aperto adesso.</div>`;
+  h += `<div class="bp-row" style="margin-bottom:12px">`;
+  if (I.haCalcolate) h += `<label class="bp-lbl">Quali colonne usare <select class="bp-in" data-bpi="modo" style="width:360px">
+      <option value="separate"${I.modo === "separate" ? " selected" : ""}>Ordinario · Straordinario · Notturno (consigliato)</option>
+      <option value="calcolate"${I.modo === "calcolate" ? " selected" : ""}>Ordinario calcolato · Straordinario calcolato</option></select></label>`;
+  h += `<label class="bp-lbl" style="flex-direction:row;align-items:center;gap:8px;padding-bottom:6px;color:var(--s-ink2);font-size:12.5px">
+      <input type="checkbox" data-bpi="soloVuote"${I.soloVuote ? " checked" : ""}> Riempi solo le caselle vuote (non toccare quello che ho già scritto)</label></div>`;
+  if (I.modo === "calcolate") h += `<div class="bp-note warn">Nelle colonne calcolate il notturno è sommato allo straordinario e, in alcune righe, sono contate anche le pause: lo straordinario può risultare più alto del lavorato.</div>`;
+  h += `<div class="bp-tw"><table class="bp-t"><thead><tr><th>Nome nel foglio</th><th>Dipendente nell'app</th><th class="n">Giorni</th>
+      <th class="n">Ordinario</th><th class="n">Straord.</th><th class="n">Notturno</th><th>Giustificativi</th></tr></thead><tbody>`;
+  conOre.forEach(p => {
+    const o = I.modo === "calcolate" ? p.oc : p.o, s = I.modo === "calcolate" ? p.sc : p.s, n = I.modo === "calcolate" ? 0 : p.n;
+    h += `<tr class="${p.scelta === "__ignora" ? "no" : ""}${p.ab.ambiguo && p.scelta === p.ab.id ? " amb" : ""}" data-nome="${esc(p.nome)}">
+      <td class="bp-nm">${esc(p.nome)}</td>
+      <td><select class="bp-in" data-bpi="scelta" style="min-width:210px${!p.scelta ? ";border-color:var(--s-amb);background:var(--s-amb-50)" : ""}">${opz(p.scelta)}</select></td>
+      <td class="n">${p.giorni || '<span class="mut">—</span>'}</td><td class="n">${ore(o)}</td><td class="n">${ore(s)}</td><td class="n">${ore(n)}</td>
+      <td>${Object.keys(p.codici).map(c => esc(c) + " · " + p.codici[c] + " gg").join(", ") || '<span class="mut">—</span>'}</td></tr>`;
+  });
+  h += `</tbody></table></div>`;
+  if (senza.length) h += `<p class="bp-d" style="margin:8px 0 0">Senza ore nel foglio, non importati: ${senza.map(p => esc(p.nome)).join(", ")}.</p>`;
+  h += `<div class="bp-row" style="margin-top:14px">
+      <button class="bp-btn pri" data-bp="impApplica"${daScegliere ? " disabled style='opacity:.5;cursor:not-allowed'" : ""}>Compila le presenze</button>
+      <button class="bp-btn" data-bp="impAnnulla">Annulla</button>
+      ${daScegliere ? `<span style="font-size:12.5px;color:var(--s-amb)">Scegli a chi vanno ${daScegliere === 1 ? "il nome evidenziato" : "i " + daScegliere + " nomi evidenziati"}, oppure «non importare».</span>` : ""}
+    </div></div>`;
+  return h;
+}
+
+function applicaImport(){
+  const I = IMPORT; if (!I) return;
+  S.mappaNomi = S.mappaNomi || {};
+  const dove = {};
+  I.nomi.forEach(p => {
+    let id = p.scelta;
+    if (!id) return;
+    /* chi nel foglio non ha ore non si tocca: né le sue presenze già
+       scritte, né l'abbinamento ricordato per i mesi successivi */
+    if (!(p.giorni || p.g)) return;
+    if (id === "__nuovo"){
+      const nd = { id:"d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nome:p.nome, az:azSel() || "A",
+                   ruolo:"tecnico", tipo:"giornaliera", tariffa:0, ratei:0, attivo:true, sig:"" };
+      S.dip.push(nd); id = nd.id;
+    }
+    S.mappaNomi[normNome(p.nome)] = id;
+    if (id !== "__ignora") dove[p.nome] = id;
+  });
+  const og = num(S.tariffe.oreGiorno) || 8;
+  /* prima si svuotano i giorni coperti dal foglio, poi si scrive */
+  const toccati = new Set();
+  let giorniScritti = 0;
+  I.righe.forEach(e => {
+    const id = dove[e.nome]; if (!id) return;
+    const k = e.y + "-" + String(e.m).padStart(2, "0");
+    const p = presDi(id, k);
+    const chiave = id + "|" + k + "|" + e.d;
+    const vuota = !p[e.d] || !Object.keys(p[e.d]).some(x => x !== "gc" && num(p[e.d][x]));
+    if (I.soloVuote && !vuota && !toccati.has(chiave)) return;
+    if (!toccati.has(chiave)){ delete p[e.d]; toccati.add(chiave); }
+    const o = I.modo === "calcolate" ? e.oc : e.o, s = I.modo === "calcolate" ? e.sc : e.s, n = I.modo === "calcolate" ? 0 : e.n;
+    if (!(o || s || n || e.g)) return;
+    const c = p[e.d] || (p[e.d] = {});
+    const wd = new Date(e.y, e.m - 1, e.d).getDay();
+    /* le ore si tengono al minuto (4 decimali): arrotondarle qui
+       sposterebbe i totali del mese di qualche centesimo */
+    const r4 = x => Math.round(x * 1e4) / 1e4;
+    if (wd === 0 || festa(e.y, e.m, e.d)){ if (o + s + n) c.d = r4((num(c.d) || 0) + o + s + n); }
+    else {
+      if (o) c.o = r4((num(c.o) || 0) + o);
+      if (s) c.s = r4((num(c.s) || 0) + s);
+      if (n) c.n = r4((num(c.n) || 0) + n);
+    }
+    if (e.g){ c.g = r4(Math.min(og, (num(c.g) || 0) + e.g)); c.gc = e.gc || "giustificativo"; }
+    giorniScritti++;
+  });
+  S.fogli = (S.fogli || []).concat([{ file:I.file, at:Date.now(), mesi:I.mesi, dipendenti:Object.keys(dove).length }]).slice(-20);
+  const n = Object.keys(dove).length;
+  IMPORT = null;
+  salva(); ridisegna();
+  toast(giorniScritti + " giornate compilate per " + n + " dipendenti");
+}
+
+/* ═════════════════════ 3 · LAVORI NUOVI ACQUISITI ═════════════════════ */
+function renderNuovi(host){
+  const az = azSel();
+  const cs = S.contratti.filter(c => { const d = dip(c.dip); return !az || (d && d.az === az); });
+  const delMese = cs.map(c => ({ c, x:provvDelMese(c, S.mese) })).filter(o => o.x.imp);
+  const T = S.tariffe;
+  const ds = S.dip.filter(d => (!az || d.az === az) && inServizio(d));
+  const listino = OPT.listino ? OPT.listino() : [];
+  let h = barra();
+  h += `<div class="bp-kpi">
+    <div class="hi"><span class="k">Provvigioni di ${meseLabel(S.mese)}</span><span class="v">${eur(delMese.reduce((a, o) => a + o.x.imp, 0))}</span>
+      <span class="s">${delMese.length} contratti</span></div>
+    <div><span class="k">Contratti nel primo anno</span><span class="v">${cs.filter(c => { const k = mesiFra(c.inizio || "0000-01", S.mese); return k >= 0 && k <= 11; }).length}</span></div>
+    <div><span class="k">Provvigioni totali previste</span><span class="v">${eur(cs.reduce((a, c) => a + totaleContratto(c).imp, 0))}</span></div>
+  </div>`;
+  h += `<div class="bp-card"><div class="bp-h"><h3>Lavori nuovi acquisiti</h3><span class="src">${T.provv}% dell'imponibile del primo anno</span><span class="bp-sp"></span>
+      <button class="bp-btn pri" data-bp="contrAdd">+ Nuovo cliente acquisito</button></div>
+    <p class="bp-d">Per ogni cliente nuovo: chi l'ha portato, da che mese parte il contratto e l'imponibile del primo anno.
+      La provvigione si può pagare tutta nel mese di acquisizione, dividerla in 12 mesi oppure calcolarla mese per mese su quanto è stato fatturato davvero.</p>
+    ${listino.length ? `<datalist id="bpListino">${listino.map(x => `<option value="${esc(x.cliente)}">`).join("")}</datalist>` : ""}
+    <div class="bp-tw"><table class="bp-t"><thead><tr><th>Cliente</th><th>Portato da</th><th>Inizio contratto</th>
+      <th class="n">Imponibile 1° anno</th><th class="n">%</th><th>Come si paga</th><th class="n">Questo mese</th><th class="n">Totale 1° anno</th><th></th></tr></thead><tbody>`;
+  if (!cs.length) h += `<tr><td colspan="9" class="bp-empty">Nessun cliente nuovo registrato. Aggiungilo con il pulsante qui sopra.</td></tr>`;
+  cs.forEach(c => {
+    const x = provvDelMese(c, S.mese), t = totaleContratto(c);
+    const fine = c.inizio ? meseLabel(meseShift(c.inizio, 11)) : "";
+    h += `<tr data-cid="${c.id}">
+      <td><input class="bp-in txt" data-bpc="cliente" value="${esc(c.cliente || "")}" placeholder="Ragione sociale" ${listino.length ? 'list="bpListino"' : ""} style="min-width:190px"></td>
+      <td><select class="bp-in" data-bpc="dip" style="min-width:150px">${ds.concat(S.dip.filter(d => d.id === c.dip && ds.indexOf(d) < 0)).map(d =>
+          `<option value="${d.id}"${d.id === c.dip ? " selected" : ""}>${esc(etichetta(d))}</option>`).join("")}</select></td>
+      <td><input type="month" class="bp-in" data-bpc="inizio" value="${c.inizio || ""}" style="width:140px">${fine ? `<div style="font-size:10.5px;color:var(--s-mut2);margin-top:2px">fino a ${fine}</div>` : ""}</td>
+      <td class="n">${c.modo === "fatturato" ? `<span class="mut">${eur(t.base)}</span>` : `<input class="bp-in num w110" data-bpc="imponibile" value="${fmtIn(c.imponibile)}" placeholder="0,00">`}</td>
+      <td class="n"><input class="bp-in num w70" data-bpc="perc" value="${c.perc == null ? "" : fmtIn(c.perc)}" placeholder="${T.provv}"></td>
+      <td><select class="bp-in" data-bpc="modo">${Object.keys(MODI).map(m => `<option value="${m}"${m === c.modo ? " selected" : ""}>${MODI[m]}</option>`).join("")}</select></td>
+      <td class="n">${eur0(x.imp)}</td><td class="n">${eur(t.imp)}</td>
+      <td><button class="bp-x" data-bp="contrDel" title="Elimina">✕</button></td></tr>`;
+    if (c.modo === "fatturato" && c.inizio){
+      h += `<tr data-cid="${c.id}"><td colspan="9" style="background:var(--s-card2)">
+        <div class="bp-row" style="gap:8px">${Array.from({ length:12 }, (_, i) => {
+          const k = meseShift(c.inizio, i);
+          return `<label class="bp-lbl" style="width:96px">${MESI[+k.slice(5) - 1].slice(0,3)} ${k.slice(2,4)}
+            <input class="bp-in num" data-bpc="fatt" data-k="${k}" value="${fmtIn((c.fatt || {})[k])}" placeholder="0,00"></label>`;
+        }).join("")}
+        ${OPT.fatturatoCliente ? `<button class="bp-btn sm" data-bp="leggiFatt" style="align-self:flex-end">Leggi dalle fatture emesse</button>` : ""}</div></td></tr>`;
+    }
+  });
+  h += `</tbody></table></div></div>`;
+  host.innerHTML = `<div class="bpz">${h}</div>`;
+}
+
+/* ═════════════════════ 4 · DIPENDENTI E PAGHE ═════════════════════ */
+function renderDip(host){
+  collegaAuto();
+  const T = S.tariffe;
+  const sigs = OPT.dipendentiInterventi ? OPT.dipendentiInterventi() : null;
+  let h = `<div class="bp-card"><div class="bp-h"><h3>Tariffe comuni</h3><span class="src">valgono per tutti</span></div>
+    <p class="bp-d">La giornata intera e le tariffe orarie delle ore extra. La percentuale è solo l'etichetta della maggiorazione: si paga la tariffa oraria scritta accanto.</p>
+    <div class="bp-row">
+      <label class="bp-lbl">Ore della giornata <input class="bp-in num w70" data-bpt="oreGiorno" value="${fmtIn(T.oreGiorno)}"></label>
+      <label class="bp-lbl">Straordinario % <input class="bp-in num w70" data-bpt="ps" value="${fmtIn(T.ps)}"></label>
+      <label class="bp-lbl">€ / ora <input class="bp-in num w90" data-bpt="s" value="${fmtIn(T.s)}"></label>
+      <label class="bp-lbl">Notturno % <input class="bp-in num w70" data-bpt="pn" value="${fmtIn(T.pn)}"></label>
+      <label class="bp-lbl">€ / ora <input class="bp-in num w90" data-bpt="n" value="${fmtIn(T.n)}"></label>
+      <label class="bp-lbl">Domenica e festivi % <input class="bp-in num w70" data-bpt="pd" value="${fmtIn(T.pd)}"></label>
+      <label class="bp-lbl">€ / ora <input class="bp-in num w90" data-bpt="d" value="${fmtIn(T.d)}"></label>
+      <label class="bp-lbl">Provvigione lavori nuovi % <input class="bp-in num w70" data-bpt="provv" value="${fmtIn(T.provv)}"></label>
+    </div>
+    <div class="bp-row" style="margin-top:14px">
+      <label class="bp-lbl">Ore extra di ogni giorno <select class="bp-in" data-bpt="arr" style="width:250px">
+        ${[[0,"pagate al minuto"],[15,"arrotondate al quarto d'ora per difetto"],[30,"arrotondate alla mezz'ora per difetto"],[60,"arrotondate all'ora per difetto"]].map(([v, l]) =>
+          `<option value="${v}"${num(T.arr) === v ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="bp-lbl" style="flex-direction:row;align-items:center;gap:8px;padding-bottom:6px;color:var(--s-ink2);font-size:12.5px">
+        <input type="checkbox" data-bpt="pagaGiust"${num(T.pagaGiust) ? " checked" : ""}> Permessi, ferie e giustificativi (es. legge 104) pagati come ore ordinarie</label>
+    </div></div>`;
+  h += `<div class="bp-card"><div class="bp-h"><h3>Dipendenti e paghe</h3><span class="bp-sp"></span>
+      <button class="bp-btn pri" data-bp="dipAdd">+ Aggiungi dipendente</button></div>
+    <p class="bp-d">«A giornata»: la paga di una giornata da ${T.oreGiorno} ore, le giornate parziali in proporzione. «A ore»: la paga di un'ora. «Fisso mensile»: l'importo del mese.
+      La quota di 13ª e 14ª è quella di un mese e scatta quando il dipendente ha almeno una presenza (o sempre, se è a fisso mensile).</p>
+    <div class="bp-tw"><table class="bp-t"><thead><tr><th>Nome</th><th>Azienda</th><th>Ruolo</th><th>Paga</th>
+      <th class="n">Importo <span class="bp-mod">modificabile</span></th><th class="n">13ª + 14ª al mese</th>${sigs ? "<th>Nome in Analisi interventi</th>" : ""}<th title="Lascia vuoto se lavora ancora">Ultimo mese di lavoro</th><th>Attivo</th><th></th></tr></thead><tbody>`;
+  ["A","B"].forEach(a => {
+    h += `<tr class="az"><td colspan="${sigs ? 10 : 9}">${AZ[a]}</td></tr>`;
+    S.dip.filter(d => d.az === a).forEach(d => {
+      const manca = !num(d.tariffa);
+      h += `<tr data-did="${d.id}"${d.attivo === false ? ' style="opacity:.55"' : ""}>
+        <td><input class="bp-in txt" data-bpd="nome" value="${esc(d.nome)}" style="min-width:170px"></td>
+        <td><select class="bp-in" data-bpd="az">${["A","B"].map(x => `<option value="${x}"${x === d.az ? " selected" : ""}>${AZ[x]}</option>`).join("")}</select></td>
+        <td><select class="bp-in" data-bpd="ruolo"><option value="tecnico"${d.ruolo === "tecnico" ? " selected" : ""}>Tecnico</option><option value="ufficio"${d.ruolo === "ufficio" ? " selected" : ""}>Ufficio</option></select></td>
+        <td><select class="bp-in" data-bpd="tipo">${[["giornaliera","A giornata"],["oraria","A ore"],["mensile","Fisso mensile"]].map(([v, l]) =>
+          `<option value="${v}"${v === d.tipo ? " selected" : ""}>${l}</option>`).join("")}</select></td>
+        <td class="n"><input class="bp-in num w90" data-bpd="tariffa" value="${fmtIn(d.tariffa)}" placeholder="da inserire"${manca ? ' style="border-color:var(--s-amb);background:var(--s-amb-50)"' : ""}></td>
+        <td class="n"><input class="bp-in num w90" data-bpd="ratei" value="${fmtIn(d.ratei)}" placeholder="0,00"></td>
+        ${sigs ? `<td><select class="bp-in" data-bpd="sig" style="min-width:150px"><option value="">— non collegato —</option>${sigs.map(s =>
+          `<option value="${esc(s.sig)}"${s.sig === d.sig ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}</select></td>` : ""}
+        <td><input type="month" class="bp-in" data-bpd="al" value="${d.al || ""}" style="width:140px${d.al && d.al < S.mese ? ";color:var(--s-mut2)" : ""}"></td>
+        <td><input type="checkbox" data-bpd="attivo"${d.attivo !== false ? " checked" : ""}></td>
+        <td><button class="bp-x" data-bp="dipDel" title="Elimina">✕</button></td></tr>`;
+    });
+  });
+  h += `</tbody></table></div></div>`;
+  h += `<div class="bp-card"><div class="bp-h"><h3>Backup delle buste paga</h3><span class="src">localStorage · ${LS}</span></div>
+    <p class="bp-d">Presenze, voci, contratti e anagrafica stanno nel browser. Scarica una copia ogni tanto; lo stesso file si ricarica sia qui sia nella copia autonoma dell'app.</p>
+    <div class="bp-row"><button class="bp-btn" data-bp="bkpOut">Scarica il backup</button>
+      <label class="bp-btn">Carica un backup<input type="file" accept=".json" data-bp="bkpIn" style="display:none"></label></div></div>`;
+  host.innerHTML = `<div class="bpz">${h}</div>`;
+}
+
+/* ───────────────────────── stampa ed Excel ───────────────────────── */
+function prospetto(r){
+  const T = S.tariffe;
+  const righe = righeBusta(r).map(([a, q, imp]) => `<tr><td>${esc(a)}</td><td>${q ? esc(String(q).replace(/<[^>]+>/g, "")) : ""}</td><td class="n">${eur(imp)}</td></tr>`).join("");
+  return `<h1>Prospetto paga · ${esc(r.d.nome)}</h1>
+    <div class="sub">${AZ[r.d.az]} · ${meseLabel(S.mese)} · ${r.presenze} presenze · ${ore(r.oOrd).replace(/<[^>]+>/g, "0")} ore ordinarie · giornata da ${T.oreGiorno} ore</div>
+    <table><thead><tr><th>Voce</th><th>Calcolo</th><th class="n">Importo</th></tr></thead>
+    <tbody>${righe}<tr class="t"><td colspan="2">Totale da pagare</td><td class="n">${eur(r.totale)}</td></tr></tbody></table>
+    <div class="firma"><span>Per l'azienda ____________________</span><span>Per ricevuta ____________________</span></div>`;
+}
+function stampa(ids){
+  let box = document.getElementById("bpPrint");
+  if (!box){ box = document.createElement("div"); box.id = "bpPrint"; document.body.appendChild(box); }
+  const rs = ids.map(id => calcola(id)).filter(r => r.totale || ids.length === 1);
+  if (!rs.length){ toast("Nessun importo da stampare in questo mese"); return; }
+  box.innerHTML = rs.map((r, i) => `<div class="${i < rs.length - 1 ? "bp-pb" : ""}">${prospetto(r)}</div>`).join("");
+  document.body.classList.add("bp-printing");
+  const fine = () => { document.body.classList.remove("bp-printing"); window.removeEventListener("afterprint", fine); };
+  window.addEventListener("afterprint", fine);
+  setTimeout(() => { window.print(); setTimeout(fine, 500); }, 30);
+}
+function esportaXls(){
+  if (!window.XLSX){ toast("Libreria Excel non disponibile (serve la connessione)"); return; }
+  const rows = calcolaTutti();
+  const aoa = [["Dipendente","Azienda","Ruolo","Presenze","Giornate","Ore ordinarie","Ordinario €","Ore straord.","Ore nott.","Ore dom./fest.",
+    "Extra €","13ª+14ª €","Provvigioni €","Rimborsi €","Altre voci €","Acconti €","Da pagare €"]];
+  rows.forEach(r => aoa.push([r.d.nome, AZ[r.d.az], r.d.ruolo, r.presenze, r2(r.giornate), r2(r.oOrd), r2(r.ordinario + r.giust),
+    r2(r.sTot), r2(r.n), r2(r.dm), r.extra, r.ratei, r.provv, r.rimborsi, r.altre, -r.acconti, r.totale]));
+  aoa.push(["Totale","","","","","",
+    ...[6,7,8,9,10,11,12,13,14,15,16].map(i => r2(rows.reduce((a, r, j) => a + (aoa[j + 1][i] || 0), 0)))]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "Paghe " + S.mese);
+  const pres = [["Dipendente"].concat(giorni(S.mese).map(g => g.d + " " + GS[g.wd]))];
+  rows.forEach(r => { const p = presDi(r.id);
+    pres.push([r.d.nome].concat(giorni(S.mese).map(g => { const c = p[g.d] || {};
+      return LAYERS.filter(l => num(c[l.k])).map(l => (l.k === "o" ? "" : l.k) + String(num(c[l.k])).replace(".", ",")).join(" ") || ""; }))); });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pres), "Presenze");
+  XLSX.writeFile(wb, "BustePaga_" + S.mese + (azSel() ? "_" + AZ[azSel()] : "") + ".xlsx");
+}
+
+/* ───────────────────────── eventi ───────────────────────── */
+const HOSTS = {};
+function ridisegna(){ Object.keys(HOSTS).forEach(k => { const el = HOSTS[k](); if (el && el.isConnected && visibile(el)) PAGES[k](el); }); if (OPT.dopo) OPT.dopo(); }
+function visibile(el){ return el.offsetParent !== null || el.getClientRects().length > 0; }
+const PAGES = { riep:renderRiep, pres:renderPres, nuovi:renderNuovi, dip:renderDip };
+
+function cablaggio(root){
+  root.addEventListener("click", e => {
+    const lb = e.target.closest("[data-layer]"); if (lb){ S.layer = lb.dataset.layer; salva(); ridisegna(); return; }
+    const ab = e.target.closest("[data-az]"); if (ab){ S.az = ab.dataset.az; salva(); ridisegna(); return; }
+    const b = e.target.closest("[data-bp]"); if (!b) return;
+    const k = b.dataset.bp, tr = b.closest("tr");
+    if (k === "prev" || k === "next"){ S.mese = meseShift(S.mese, k === "prev" ? -1 : 1); salva(); ridisegna(); }
+    else if (k === "sel"){ S.sel = S.sel === b.dataset.id ? null : b.dataset.id; ridisegna();
+      if (S.sel) setTimeout(() => { const d = document.getElementById("bpDett"); if (d) d.scrollIntoView({ behavior:"smooth", block:"nearest" }); }, 30); }
+    else if (k === "chiudi"){ S.sel = null; ridisegna(); }
+    else if (k === "stampa") stampa([b.dataset.id]);
+    else if (k === "stampaTutti") stampa(calcolaTutti().map(r => r.id));
+    else if (k === "xls") esportaXls();
+    else if (k === "goDip"){ e.preventDefault(); if (OPT.vai) OPT.vai("dip"); }
+    else if (k === "vaiPres"){ if (OPT.vai) OPT.vai("pres"); }
+    else if (k === "manReset"){
+      const v = vociDi(S.sel);
+      if (b.dataset.k === "*") delete v.man; else if (v.man) delete v.man[b.dataset.k];
+      salva(); ridisegna();
+    }
+    else if (k === "altraAdd"){ vociDi(S.sel).altre.push({ desc:"", imp:0 }); salva(); ridisegna(); }
+    else if (k === "altraDel"){ vociDi(S.sel).altre.splice(+b.dataset.i, 1); salva(); ridisegna(); }
+    else if (k === "fill5" || k === "fill6"){ riempi(tr.dataset.id, k === "fill6"); if (S.layer !== "o") S.layer = "o"; salva(); ridisegna(); }
+    else if (k === "svuota"){
+      const p = presDi(tr.dataset.id);
+      Object.keys(p).forEach(g => { delete p[g][S.layer]; if (S.layer === "g") delete p[g].gc;
+        if (!Object.keys(p[g]).some(x => x !== "gc" && num(p[g][x]))) delete p[g]; });
+      salva(); ridisegna();
+    }
+    else if (k === "daInt") daInterventi();
+    else if (k === "impApplica"){ if (!b.disabled) applicaImport(); }
+    else if (k === "impAnnulla"){ IMPORT = null; ridisegna(); }
+    else if (k === "contrAdd"){
+      const az = azSel(), d = S.dip.find(x => (!az || x.az === az) && x.attivo !== false);
+      S.contratti.push({ id:"c" + Date.now().toString(36), dip:d ? d.id : "", cliente:"", inizio:S.mese, imponibile:0, perc:null, modo:"unica", fatt:{} });
+      salva(); ridisegna();
+    }
+    else if (k === "contrDel"){
+      const c = S.contratti.find(x => x.id === tr.dataset.cid);
+      if (c && confirm("Eliminare il contratto" + (c.cliente ? " di " + c.cliente : "") + "?")){ S.contratti = S.contratti.filter(x => x !== c); salva(); ridisegna(); }
+    }
+    else if (k === "leggiFatt") leggiFatturato(tr.dataset.cid);
+    else if (k === "dipAdd"){
+      const az = azSel() || "A";
+      S.dip.push({ id:"d" + Date.now().toString(36), nome:"Nuovo dipendente", az, ruolo:"tecnico", tipo:"giornaliera", tariffa:0, ratei:0, attivo:true, sig:"" });
+      salva(); ridisegna();
+    }
+    else if (k === "dipDel"){
+      const d = dip(tr.dataset.did);
+      if (d && confirm("Eliminare " + d.nome + "? Le presenze già scritte restano nell'archivio ma non verranno più mostrate.")){
+        S.dip = S.dip.filter(x => x !== d); salva(); ridisegna();
+      }
+    }
+    else if (k === "bkpOut"){
+      scarica();
+      const blob = new Blob([JSON.stringify(S, null, 1)], { type:"application/json" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+      a.download = "FluentFinance_BustePaga_" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+  });
+  ["dragenter","dragover"].forEach(ev => root.addEventListener(ev, e => {
+    const z = e.target.closest && e.target.closest('[data-bp="drop"]'); if (!z) return;
+    e.preventDefault(); z.classList.add("over");
+  }));
+  root.addEventListener("dragleave", e => { const z = e.target.closest && e.target.closest('[data-bp="drop"]'); if (z) z.classList.remove("over"); });
+  root.addEventListener("drop", e => {
+    const z = e.target.closest && e.target.closest('[data-bp="drop"]'); if (!z) return;
+    e.preventDefault(); z.classList.remove("over");
+    const f = e.dataTransfer && e.dataTransfer.files[0]; if (f) leggiFoglio(f);
+  });
+  root.addEventListener("dblclick", e => {
+    const inp = e.target.closest(".bp-g td input"); if (!inp || S.layer !== "o") return;
+    const og = num(S.tariffe.oreGiorno) || 8;
+    inp.value = num(inp.value) ? "" : String(og);
+    inp.dispatchEvent(new Event("input", { bubbles:true }));
+  });
+  root.addEventListener("keydown", e => {
+    const inp = e.target.closest(".bp-g td input"); if (!inp) return;
+    const td = inp.parentElement, tr = td.parentElement;
+    let dest = null;
+    if (e.key === "Enter" || (e.key === "ArrowRight" && inp.selectionStart === inp.value.length)) dest = td.nextElementSibling;
+    else if (e.key === "ArrowLeft" && inp.selectionStart === 0) dest = td.previousElementSibling;
+    else if (e.key === "ArrowDown" || e.key === "ArrowUp"){
+      let r = e.key === "ArrowDown" ? tr.nextElementSibling : tr.previousElementSibling;
+      while (r && !r.dataset.id) r = e.key === "ArrowDown" ? r.nextElementSibling : r.previousElementSibling;
+      if (r) dest = r.children[td.cellIndex];
+    }
+    const di = dest && dest.querySelector("input");
+    if (di){ e.preventDefault(); di.focus(); di.select(); }
+  });
+  /* griglia: si aggiorna solo la riga toccata, la tabella resta ferma */
+  root.addEventListener("input", e => {
+    const inp = e.target.closest(".bp-g td input"); if (!inp) return;
+    const tr = inp.closest("tr"), id = tr.dataset.id, g = inp.dataset.g;
+    const p = presDi(id), c = p[g] || (p[g] = {});
+    const v = num(inp.value);
+    if (v) c[S.layer] = v; else { delete c[S.layer]; if (S.layer === "g") delete c.gc; }
+    if (!Object.keys(c).some(x => x !== "gc" && num(c[x]))) delete p[g];
+    const td = inp.parentElement;
+    td.classList.toggle("has", !!v);
+    td.classList.toggle("over", S.layer === "o" && v > num(S.tariffe.oreGiorno));
+    salva();
+    const host = tr.closest(".bpz").parentElement;
+    totRiga(host, id);
+  });
+  root.addEventListener("change", e => {
+    const t = e.target;
+    if (t.dataset.bp === "mese" && /^\d{4}-\d{2}$/.test(t.value)){ S.mese = t.value; salva(); ridisegna(); return; }
+    if (t.dataset.bp === "bkpIn"){ caricaBackup(t.files[0]); t.value = ""; return; }
+    if (t.dataset.bp === "foglio"){ if (t.files[0]) leggiFoglio(t.files[0]); t.value = ""; return; }
+    if (t.dataset.bpi && IMPORT){
+      const k = t.dataset.bpi;
+      if (k === "modo") IMPORT.modo = t.value;
+      else if (k === "soloVuote") IMPORT.soloVuote = t.checked;
+      else if (k === "scelta"){ const p = IMPORT.nomi.find(x => x.nome === t.closest("tr").dataset.nome); if (p) p.scelta = t.value; }
+      ridisegna(); return;
+    }
+    if (t.dataset.bpm){
+      const v = vociDi(S.sel), k = t.dataset.bpm, r = calcola(S.sel);
+      const og = num(S.tariffe.oreGiorno) || 8;
+      const campo = k === "gg" ? "o" : k;
+      v.man = v.man || {};
+      if (t.value.trim() === "") delete v.man[campo];
+      else {
+        const val = k === "gg" ? num(t.value) * og : num(t.value);
+        /* se si riscrive il valore delle presenze, la correzione sparisce */
+        if (Math.abs(val - r.fonte[campo]) < 0.005) delete v.man[campo];
+        else v.man[campo] = Math.round(val * 1e4) / 1e4;
+      }
+      if (!Object.keys(v.man).length) delete v.man;
+      salva(); ridisegna(); return;
+    }
+    if (t.dataset.bpv){
+      const v = vociDi(S.sel), k = t.dataset.bpv;
+      if (k === "acconti" || k === "rimborsi") v[k] = num(t.value);
+      else if (k === "ratei") v.ratei = t.value.trim() === "" ? null : num(t.value);
+      else if (k === "altraDesc") v.altre[+t.dataset.i].desc = t.value;
+      else if (k === "altraImp") v.altre[+t.dataset.i].imp = num(t.value);
+      salva(); ridisegna(); return;
+    }
+    if (t.dataset.bpt){ S.tariffe[t.dataset.bpt] = t.type === "checkbox" ? (t.checked ? 1 : 0) : num(t.value); salva(); ridisegna(); return; }
+    if (t.dataset.bpd){
+      const d = dip(t.closest("tr").dataset.did), k = t.dataset.bpd;
+      if (k === "tariffa" || k === "ratei"){ d[k] = num(t.value); if (k === "tariffa" && d[k]) delete d.daCompletare; }
+      else if (k === "attivo") d.attivo = t.checked;
+      else if (k === "sig"){ d.sig = t.value; d.sigManuale = true; }
+      else d[k] = t.value;
+      salva(); ridisegna(); return;
+    }
+    if (t.dataset.bpc){
+      const c = S.contratti.find(x => x.id === t.closest("tr").dataset.cid), k = t.dataset.bpc;
+      if (k === "imponibile") c.imponibile = num(t.value);
+      else if (k === "perc") c.perc = t.value.trim() === "" ? null : num(t.value);
+      else if (k === "fatt"){ (c.fatt || (c.fatt = {}))[t.dataset.k] = num(t.value); }
+      else c[k] = t.value;
+      /* cliente preso dal listino: si propone l'imponibile di un anno */
+      if (k === "cliente" && OPT.listino && !num(c.imponibile)){
+        const it = OPT.listino().find(x => x.cliente === c.cliente);
+        if (it && it.imponibile){ c.imponibile = r2(it.imponibile * 12); toast("Imponibile annuo proposto dal listino: " + eur(c.imponibile)); }
+      }
+      salva(); ridisegna();
+    }
+  });
+}
+
+function caricaBackup(f){
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try {
+      const s = JSON.parse(rd.result);
+      if (!s || !Array.isArray(s.dip)) throw new Error("formato");
+      if (!confirm("Sostituire i dati delle buste paga con quelli del backup?")) return;
+      S = s; migra(); scarica(); ridisegna(); toast("Backup caricato");
+    } catch(e){ toast("Il file non è un backup delle buste paga"); }
+  };
+  rd.readAsText(f);
+}
+
+function daInterventi(){
+  const gi = OPT.giorniInterventi(S.mese);
+  if (!gi || !Object.keys(gi).length){ toast("Nessun intervento caricato per " + meseLabel(S.mese)); return; }
+  const og = num(S.tariffe.oreGiorno) || 8;
+  let n = 0, senza = [];
+  visibili().forEach(d => {
+    if (!d.sig){ if (d.ruolo === "tecnico") senza.push(d.nome); return; }
+    const set = gi[d.sig]; if (!set) return;
+    const p = presDi(d.id);
+    set.forEach(g => { const c = p[g] || (p[g] = {}); if (!num(c.o) && !num(c.d)){
+      const gg = giorni(S.mese)[g - 1];
+      if (gg && (gg.dom || gg.festa)) c.d = og; else c.o = og;
+      n++; } });
+  });
+  salva(); ridisegna();
+  toast(n ? n + " giornate segnate dagli interventi" : "Le giornate degli interventi erano già segnate");
+  if (senza.length) setTimeout(() => toast("Da collegare in Dipendenti e paghe: " + senza.join(", ")), 2700);
+}
+
+function leggiFatturato(cid){
+  const c = S.contratti.find(x => x.id === cid); if (!c || !c.cliente) { toast("Scrivi prima il nome del cliente"); return; }
+  const d = dip(c.dip);
+  const res = OPT.fatturatoCliente(c.cliente, d ? d.az : "", c.inizio);
+  if (!res || !Object.keys(res).length){ toast("Nessuna fattura emessa trovata per " + c.cliente); return; }
+  c.fatt = c.fatt || {};
+  Object.keys(res).forEach(k => c.fatt[k] = res[k]);
+  salva(); ridisegna();
+  toast("Fatturato letto per " + Object.keys(res).length + " mesi");
+}
+
+/* collegamento automatico con i nomi di Analisi interventi: si prova ogni
+   volta che si apre una pagina che lo usa, perché l'archivio degli interventi
+   arriva da IndexedDB e all'avvio può non essere ancora pronto */
+function collegaAuto(){
+  if (!OPT.dipendentiInterventi) return;
+  const ls = OPT.dipendentiInterventi(); if (!ls.length) return;
+  let cambi = 0;
+  S.dip.forEach(d => {
+    if (d.sig || d.ruolo !== "tecnico" || d.sigManuale) return;
+    let best = null, bs = 0;
+    ls.forEach(x => {
+      const ta = normNome(d.nome).split(" "), tb = normNome(x.nome).split(" ");
+      const com = ta.filter(t => tb.indexOf(t) >= 0).length;
+      const sc = com / Math.max(ta.length, tb.length) + somiglia(d.nome, x.nome) * 0.5;
+      if (sc > bs){ bs = sc; best = x; }
+    });
+    if (best && bs >= 0.75 && !S.dip.some(o => o.sig === best.sig)){ d.sig = best.sig; cambi++; }
+  });
+  if (cambi) salva();
+}
+
+/* ───────────────────────── avvio ───────────────────────── */
+let OPT = {};
+window.FFPaghe = {
+  /* opts.hosts: { riep: () => el, pres: () => el, ... }
+     opts.azienda: () => "A" | "B" | ""   (assente: switch interno)
+     opts.giorniInterventi(mese) → { sig: Set(giorni) }
+     opts.dipendentiInterventi() → [{ sig, nome }]
+     opts.listino() → [{ cliente, imponibile }]
+     opts.fatturatoCliente(cliente, az, inizio) → { "YYYY-MM": imponibile }
+     opts.vai(pagina), opts.salvato(stato), opts.dopo()                */
+  init(opts){
+    OPT = opts || {};
+    onSave = OPT.salvato || null;
+    carica();
+    Object.assign(HOSTS, OPT.hosts || {});
+    const seen = new Set();
+    Object.keys(HOSTS).forEach(k => {
+      const el = HOSTS[k](); if (!el) return;
+      const r = OPT.root ? OPT.root() : el;
+      if (!seen.has(r)){ seen.add(r); cablaggio(r); }
+    });
+  },
+  render(k){ const el = HOSTS[k] && HOSTS[k](); if (el) PAGES[k](el); },
+  ridisegna,
+  calcola, calcolaTutti, somiglia, normNome,
+  leggiFoglio, _import(){ return IMPORT; }, punteggioNome,
+  state(){ return S; },
+  mancanti(){ return S.dip.filter(d => d.attivo !== false && !num(d.tariffa) && (!d.al || d.al >= oggiKey() || haDati(d.id))).length; },
+  totaleMese(k, az){ return S.dip.filter(d => !az || d.az === az).reduce((a, d) => a + calcola(d.id, k).totale, 0); },
+  _reset(){ S = nuovo(); scarica(); }
+};
+})();
+
+</script>
+<script>
+(function(){
+  const PAGINE = [
+    { k:"riep",  t:"Riepilogo del mese", d:"Quanto spetta a ogni dipendente nel mese: paga ordinaria, ore extra, 13ª e 14ª, provvigioni, rimborsi e acconti. Clic su una riga per il dettaglio e la stampa del prospetto." },
+    { k:"pres",  t:"Presenze e ore", d:"Le ore di ogni giorno, dipendente per dipendente: ordinarie, straordinario, notturno, domenica e festivi." },
+    { k:"nuovi", t:"Lavori nuovi acquisiti", d:"I clienti nuovi portati dai dipendenti e la provvigione sull'imponibile del primo anno di contratto." },
+    { k:"dip",   t:"Dipendenti e paghe", d:"Anagrafica, paga giornaliera, oraria o mensile, quota di 13ª e 14ª e tariffe delle ore extra." }
+  ];
+  const main = document.getElementById("saMain"), tabs = document.getElementById("saTabs");
+  main.innerHTML = PAGINE.map(p => `<section class="sa-page" data-k="${p.k}"><h2>${p.t}</h2><p class="sa-d">${p.d}</p><div id="sa-${p.k}"></div></section>`).join("");
+  let cur = "riep";
+  try { const h = location.hash.slice(1); if (PAGINE.some(p => p.k === h)) cur = h; } catch(e){}
+  function nav(){
+    const n = FFPaghe.mancanti();
+    tabs.innerHTML = PAGINE.map(p => `<button data-k="${p.k}"${p.k === cur ? ' aria-current="true"' : ""}>${p.t}${p.k === "dip" && n ? `<span class="n">${n}</span>` : ""}</button>`).join("");
+  }
+  function vai(k){
+    cur = k;
+    document.querySelectorAll(".sa-page").forEach(s => s.classList.toggle("on", s.dataset.k === k));
+    nav(); FFPaghe.render(k);
+    if (location.hash !== "#" + k) history.replaceState(null, "", "#" + k);
+    window.scrollTo({ top:0 });
+  }
+  tabs.addEventListener("click", e => { const b = e.target.closest("button"); if (b) vai(b.dataset.k); });
+  const save = document.getElementById("saSave");
+  FFPaghe.init({
+    hosts: { riep:() => document.getElementById("sa-riep"), pres:() => document.getElementById("sa-pres"),
+              nuovi:() => document.getElementById("sa-nuovi"), dip:() => document.getElementById("sa-dip") },
+    vai: vai,
+    dopo: nav,
+    salvato: k => { save.classList.toggle("warn", k === "warn");
+      save.textContent = k === "warn" ? "non salvato" : (k === "save" ? "salvataggio…" : "salvato"); }
+  });
+  vai(cur);
+})();
+</script>
+</body>
+</html>

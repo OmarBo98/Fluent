@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fluent · le app del gruppo</title>
+<style>
+:root{--ink:#0f1720;--ink2:#44525f;--ink3:#7a8792;--linea:#e3e8ec;--carta:#fff;--fondo:#f5f7f9;
+      --verde:#0a8a66;--verde-s:#076b50;--verde-c:#e7f4ef;--verde-b:#bfe3d6;--ambra:#b4690e;--ambra-c:#fdf3e4}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--ink);
+  font-family:ui-sans-serif,system-ui,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5}
+.c{max-width:900px;margin:0 auto;padding:0 20px}
+header{background:var(--carta);border-bottom:1px solid var(--linea);padding:26px 0 20px}
+.occhiello{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--verde);font-weight:650;margin:0 0 4px}
+h1{font-size:30px;margin:0;letter-spacing:-.02em}
+.sot{color:var(--ink2);margin:7px 0 0;max-width:60ch}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);margin:28px 0 10px}
+.app{display:block;background:var(--carta);border:1px solid var(--linea);border-radius:12px;
+  padding:15px 18px;margin-bottom:10px;text-decoration:none;color:inherit;
+  box-shadow:0 1px 2px rgba(15,23,32,.05)}
+.app:hover{border-color:var(--verde);box-shadow:0 2px 10px rgba(15,23,32,.07)}
+.nome{font-weight:650;font-size:16px}
+.che{color:var(--ink2);font-size:13.5px;margin-top:3px}
+.tag{font-size:11px;padding:2px 8px;border-radius:6px;background:var(--verde-c);
+  border:1px solid var(--verde-b);color:var(--verde-s);margin-left:8px;white-space:nowrap}
+.tag.cant{background:var(--ambra-c);border-color:#f0dcb8;color:var(--ambra)}
+footer{color:var(--ink3);font-size:13px;margin:30px 0 50px;border-top:1px solid var(--linea);padding-top:16px}
+</style>
+</head>
+<body>
+<header><div class="c">
+  <p class="occhiello">Fluent</p>
+  <h1>Le app del gruppo</h1>
+  <p class="sot">Girano tutte nel browser. I dati restano nel browser e, dove c'è il Drive, sul Drive — non su questo sito.</p>
+</div></header>
+<main class="c">
+  <h2>Gestione</h2>
+  <a class="app" href="finance.html"><span class="nome">FluentFinance</span><span class="tag cant">cantiere</span>
+    <div class="che">Produzione, interventi, costi, listino, gestione dipendenti.</div></a>
+  <a class="app" href="previsionale.html"><span class="nome">Monitoraggio Previsionale</span>
+    <div class="che">Previsionale e consuntivo, ricavi, costi, cassa, confronto anni.</div></a>
+  <a class="app" href="buste.html"><span class="nome">Buste paga</span>
+    <div class="che">I cedolini, in una copia a sé.</div></a>
+  <h2>Già online, altrove</h2>
+  <a class="app" href="https://omarbo98.github.io/FluentMagazzino/"><span class="nome">FluentMagazzino</span>
+    <div class="che">Giacenze, movimenti, inventari, ordine da fare. Archivio condiviso sul Drive.</div></a>
+  <a class="app" href="https://omarbo98.github.io/Recupero-Crediti/"><span class="nome">Recupero Crediti</span>
+    <div class="che">Fatture da incassare, solleciti, avvocato. Accesso con Google.</div></a>
+  <a class="app" href="https://omarbo98.github.io/Sopralluoghi/"><span class="nome">Sopralluoghi</span>
+    <div class="che">Il percorso guidato che compilano i tecnici.</div></a>
+  <a class="app" href="https://omarbo98.github.io/Calcolo-Margine/"><span class="nome">Calcolo del Margine</span>
+    <div class="che">Lo strumento a sé per il margine.</div></a>
+  <footer>I dati di ogni app vivono nel browser di chi la apre. Cambiare computer non li porta dietro:
+    si esporta il backup da una parte e si carica dall'altra.</footer>
+</main>
+</body>
+</html>
