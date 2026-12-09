@@ -1,0 +1,3136 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FluentImposte · F24 e prospetti contabili</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>/* ===== i colori e i caratteri di casa ===== */
+/* ==========================================================
+   SHELL — navigazione unica (home a schede + ricerca rapida)
+   ========================================================== */
+:root{
+  --s-ink:#0B0F14; --s-ink2:#1E2733; --s-ink3:#3C4A5A;
+  --s-mut:#647387; --s-mut2:#93A0B0;
+  --s-paper:#F2F5F0; --s-card:#FFFFFF; --s-card2:#F8FAF7; --s-card3:#EEF2EC;
+  --s-line:#DFE5DC; --s-line2:#CBD3C5;
+  --s-em:#059669; --s-em-d:#047857; --s-em-l:#10B981;
+  --s-em-50:#ECFDF5; --s-em-100:#D1FAE5;
+  --s-blue:#2563EB; --s-blue-50:#EFF6FF;
+  --s-amb:#B45309; --s-amb-50:#FFFBEB; --s-amb-100:#FEF3C7;
+  --s-red:#DC2626; --s-red-50:#FEF2F2;
+  --s-shadow:0 1px 2px rgba(11,15,20,.05),0 10px 28px rgba(11,15,20,.07);
+  --s-shadow-sm:0 1px 2px rgba(11,15,20,.05);
+  --s-mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+  --s-disp:'Space Grotesk',system-ui,sans-serif;
+  --s-body:'Inter',system-ui,sans-serif;
+  --s-r:14px; --s-r-sm:9px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--s-paper);color:var(--s-ink);font-family:var(--s-body);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font-family:inherit}
+.ff-hidden{display:none!important}
+
+/* ---------- impianto a due colonne ---------- */
+.ff-app{display:flex;min-height:100vh;align-items:flex-start}
+
+/* colonna sinistra: le sezioni */
+.ff-side{position:sticky;top:0;flex:0 0 244px;width:244px;height:100vh;background:#fff;
+  border-right:1px solid var(--s-line);display:flex;flex-direction:column;z-index:70}
+.ff-brand-row{display:flex;align-items:center;gap:10px;padding:16px 18px 13px;border-bottom:1px solid var(--s-line)}
+.ff-brand{font-family:var(--s-disp);font-size:16px;font-weight:500;letter-spacing:-.02em;color:var(--s-ink)}
+.ff-brand b{font-weight:700}
+.ff-save{margin-left:auto;font-family:var(--s-mono);font-size:9.5px;color:var(--s-em-d);
+  display:flex;align-items:center;gap:5px;white-space:nowrap}
+.ff-save::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--s-em-l)}
+.ff-save.warn{color:var(--s-amb)}.ff-save.warn::before{background:var(--s-amb)}
+
+.ff-nav{flex:1;overflow-y:auto;padding:10px 10px 18px}
+.ff-nsec{margin-bottom:2px}
+.ff-nsec-b{width:100%;display:flex;align-items:center;gap:9px;text-align:left;border:0;background:transparent;
+  font-family:var(--s-disp);font-size:13.5px;font-weight:500;color:var(--s-ink2);
+  padding:9px 10px;border-radius:9px;cursor:pointer;transition:.12s}
+.ff-nsec-b:hover{background:var(--s-card3)}
+.ff-nsec-b .num{font-family:var(--s-mono);font-size:9.5px;color:var(--s-mut2);width:12px;flex:0 0 12px}
+.ff-nsec-b .lb{flex:1;line-height:1.25}
+.ff-nsec-b .car{color:var(--s-mut2);font-size:15px;transition:transform .15s}
+.ff-nsec-b .n{font-family:var(--s-mono);font-size:9.5px;background:var(--s-amb-100);color:var(--s-amb);
+  padding:0 5px;border-radius:5px;font-weight:600}
+.ff-nsec.on>.ff-nsec-b{background:var(--s-em-50);color:var(--s-em-d)}
+.ff-nsec.on>.ff-nsec-b .num{color:var(--s-em)}
+.ff-nsec.on>.ff-nsec-b .car{transform:rotate(90deg);color:var(--s-em)}
+
+.ff-sub-list{display:none;padding:2px 0 8px 31px;flex-direction:column;gap:1px}
+.ff-nsec.on .ff-sub-list{display:flex}
+.ff-sub{font-family:inherit;font-size:12.5px;text-align:left;border:0;background:transparent;
+  color:var(--s-mut);padding:6px 9px;border-radius:7px;cursor:pointer;
+  display:flex;align-items:center;gap:8px;line-height:1.3;position:relative}
+.ff-sub::before{content:"";position:absolute;left:-13px;top:0;bottom:0;width:1.5px;background:var(--s-line)}
+.ff-sub:hover{background:var(--s-card3);color:var(--s-ink2)}
+.ff-sub[aria-current="true"]{background:var(--s-ink);color:#fff}
+.ff-sub[aria-current="true"]::before{background:var(--s-em)}
+.ff-sub .n{font-family:var(--s-mono);font-size:9.5px;background:var(--s-amb-100);color:var(--s-amb);
+  padding:0 5px;border-radius:5px;margin-left:auto}
+.ff-sub[aria-current="true"] .n{background:rgba(255,255,255,.22);color:#fff}
+
+.ff-pal-b{margin:0 12px 14px;border:1px solid var(--s-line);background:var(--s-card2);color:var(--s-mut);
+  font-family:inherit;font-size:12px;padding:7px 11px;border-radius:9px;cursor:pointer;
+  display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ff-pal-b:hover{border-color:var(--s-line2);color:var(--s-ink2)}
+.ff-pal-b span{font-family:var(--s-mono);font-size:9.5px;color:var(--s-mut2);
+  border:1px solid var(--s-line);border-radius:5px;padding:1px 5px;background:#fff}
+
+/* colonna destra: barra in alto e contenuto */
+.ff-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.ff-bar{position:sticky;top:0;z-index:60;background:#fff;border-bottom:1px solid var(--s-line)}
+.ff-bar-top{display:flex;align-items:center;gap:12px;padding:8px 20px}
+.ff-titolo{font-family:var(--s-disp);font-size:13.5px;font-weight:500;color:var(--s-mut);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ff-ham{display:none;border:1px solid var(--s-line);background:#fff;border-radius:8px;
+  font-size:15px;line-height:1;padding:6px 10px;cursor:pointer;color:var(--s-ink2)}
+
+/* il tasto che fa sparire e riapparire la colonna delle pagine: le tabelle
+   larghe si prendono tutto lo schermo invece di scorrere di lato */
+.ff-pin{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--s-line);
+  background:#fff;border-radius:8px;width:30px;height:28px;cursor:pointer;color:var(--s-ink2);padding:0}
+.ff-pin:hover{background:var(--s-card3);border-color:var(--s-line2)}
+.ff-pin i{display:block;width:14px;height:12px;border:1.5px solid currentColor;border-radius:2.5px;
+  position:relative}
+.ff-pin i::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4.5px;
+  background:currentColor;border-radius:1px 0 0 1px}
+.ff-pin[aria-pressed="false"]{color:var(--s-mut2)}
+.ff-pin[aria-pressed="false"] i::before{background:transparent;
+  border-right:1.5px dashed currentColor;border-radius:0}
+body.ff-side-off .ff-side{display:none}
+body.ff-side-off .ff-pane{max-width:none}
+.ff-bar-r{margin-left:auto;display:flex;align-items:center;gap:10px}
+.ff-conota{font-family:var(--s-mono);font-size:9.5px;color:var(--s-mut2);white-space:nowrap}
+
+/* ---------- Salva · Indietro · Rifai: sempre in alto, su ogni pagina ---------- */
+.ff-azioni{display:flex;align-items:center;gap:6px}
+.ff-az-b{display:inline-flex;align-items:center;gap:6px;font-family:var(--s-disp);font-size:11.5px;
+  font-weight:500;color:var(--s-ink3);background:#fff;border:1px solid var(--s-line);
+  border-radius:999px;padding:5px 12px;cursor:pointer;white-space:nowrap;line-height:1}
+.ff-az-b:hover:not(:disabled){background:var(--s-card3);border-color:var(--s-line2);color:var(--s-ink)}
+.ff-az-b:disabled{opacity:.42;cursor:default}
+.ff-az-r{padding:5px 9px}
+/* la freccia che torna indietro, disegnata senza caratteri speciali */
+.ff-az-b i.u{display:block;width:11px;height:9px;border:1.5px solid currentColor;border-right:0;
+  border-top-left-radius:6px;border-bottom-left-radius:6px;border-bottom:0;position:relative}
+.ff-az-b i.u::before{content:"";position:absolute;left:-1.5px;bottom:-4px;width:0;height:0;
+  border:3.5px solid transparent;border-top-color:currentColor;border-bottom:0}
+.ff-az-b i.u.r{transform:scaleX(-1)}
+.ff-az-s{background:var(--s-ink);border-color:var(--s-ink);color:#fff;font-weight:600}
+.ff-az-s:hover:not(:disabled){background:var(--s-ink2);border-color:var(--s-ink2);color:#fff}
+@media (max-width:1100px){ .ff-az-b span{display:none} .ff-az-b{padding:5px 9px} .ff-az-s{padding:5px 12px} }
+
+/* il messaggio di conferma: compare in basso e se ne va da solo */
+.ff-tost{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);z-index:200;
+  background:var(--s-ink);color:#fff;font-family:var(--s-disp);font-size:12.5px;font-weight:500;
+  padding:9px 18px;border-radius:999px;box-shadow:var(--s-shadow);
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.ff-tost.on{opacity:1;transform:translate(-50%,0)}
+.ff-tost.warn{background:var(--s-amb-d,#B45309)}
+.ff-co{display:flex;gap:3px;background:var(--s-card3);border:1px solid var(--s-line);border-radius:999px;padding:2.5px}
+.ff-co button{font-family:var(--s-disp);font-size:11.5px;font-weight:500;border:0;background:transparent;
+  color:var(--s-mut);padding:4px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.ff-co button[aria-pressed="true"]{background:#fff;color:var(--s-ink);box-shadow:var(--s-shadow-sm)}
+/* pagine che hanno senso per una sola azienda: "Tutte" resta visibile ma spento,
+   così si capisce che non è sparito, semplicemente lì non si usa */
+.ff-co button[disabled]{opacity:.38;cursor:not-allowed;text-decoration:line-through;
+  text-decoration-thickness:1px;text-decoration-color:var(--s-mut2)}
+
+/* ---------- etichetta di gruppo nel menu (Magazzino) ---------- */
+.ff-sub-g{font-family:var(--s-mono);font-size:9px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--s-mut2);padding:12px 0 4px 14px}
+.ff-sub.ingr{padding-left:24px}
+
+/* ---------- magazzino: consumo merce ---------- */
+.mag-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:14px}
+.mag-st{background:var(--s-card2);border:1px solid var(--s-line);border-radius:var(--s-r-sm);padding:11px 13px}
+.mag-st .k{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--s-mut)}
+.mag-st .v{font-family:var(--s-disp);font-weight:700;font-size:20px;letter-spacing:-.02em;margin-top:3px}
+.mag-st .n{font-size:11px;color:var(--s-mut);margin-top:1px}
+.mag-tog{display:inline-flex;gap:3px;background:var(--s-card3);border:1px solid var(--s-line);
+  border-radius:999px;padding:2.5px;margin:14px 0 2px}
+.mag-tb{font-family:var(--s-disp);font-size:11.5px;font-weight:500;border:0;background:transparent;
+  color:var(--s-mut);padding:4px 13px;border-radius:999px;cursor:pointer}
+.mag-tb.on{background:#fff;color:var(--s-ink);box-shadow:var(--s-shadow-sm)}
+.mag-leg{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 0 4px}
+.mag-leg span{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--s-ink3)}
+.mag-leg i{width:10px;height:10px;border-radius:3px;flex:none}
+.mag-wrap{overflow-x:auto;margin-top:10px}
+.mag-svg{display:block;min-width:620px}
+.mag-svg .mag-lab{font-family:var(--s-body);font-size:11.5px;fill:var(--s-ink2)}
+.mag-svg .mag-val{font-family:var(--s-mono);font-size:10.5px;fill:var(--s-mut)}
+.mag-svg .mag-ax{font-family:var(--s-mono);font-size:9.5px;fill:var(--s-mut2)}
+.mag-svg .mag-grid{stroke:var(--s-line);stroke-width:1}
+.mag-svg .mag-ax-l{stroke:var(--s-line2);stroke-width:1}
+.mag-um{font-family:var(--s-mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--s-mut);margin:16px 0 2px;display:flex;align-items:center;gap:8px}
+.mag-um .um{background:var(--s-card3);border-radius:5px;padding:2px 7px;color:var(--s-ink2);letter-spacing:.1em}
+.mt-stima{font-family:var(--s-mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--s-amb);background:var(--s-amb-50);border:1px solid var(--s-amb-100);
+  border-radius:999px;padding:1px 6px;margin-left:6px;white-space:nowrap}
+
+/* ---------- slot periodo ---------- */
+.ff-per{padding:0 20px 4px;overflow-x:auto;border-top:1px solid var(--s-line);
+  display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.ff-per:empty{display:none}
+.ff-per>*{margin:0!important}
+/* che periodo è, accanto alle due tendine: lo diceva la riga sotto le
+   vecchie pastiglie di Analisi interventi, tolte perché il mese ora si
+   sceglie da un posto solo */
+.ff-pernota{font-family:var(--s-mono);font-size:11px;color:var(--s-mut);white-space:nowrap}
+.ff-pernota:empty{display:none}
+.ff-pernota b{color:var(--s-ink2);font-weight:500}
+
+/* ---------- pane ---------- */
+.ff-pane{padding:22px 20px 70px;max-width:1220px;width:100%;margin:0 auto}
+.ff-view{display:none}
+.ff-view.on{display:block}
+.ff-slot>*{margin-top:0}
+
+/* ---------- schermi stretti: il menu si apre a scomparsa ----------
+   Sotto i 1200px la colonna delle pagine si mangerebbe un quarto dello
+   schermo e le tabelle larghe non ci starebbero più: lì il menu diventa a
+   scomparsa e il contenuto si prende tutta la riga. */
+.ff-scrim{display:none;position:fixed;inset:0;background:rgba(11,15,20,.4);z-index:65}
+@media (max-width:1200px){
+  .ff-side{position:fixed;left:0;top:0;transform:translateX(-102%);transition:transform .2s;box-shadow:var(--s-shadow)}
+  body.ff-menu-on .ff-side{transform:none}
+  body.ff-menu-on .ff-scrim{display:block}
+  .ff-ham{display:block}
+  .ff-pin{display:none}
+  .ff-pane{padding:18px 14px 60px}
+  /* qui il menu è già a scomparsa: la colonna non si "spegne", si apre e si chiude */
+  body.ff-side-off .ff-side{display:flex}
+}
+
+/* ---------- intestazione area ---------- */
+.ff-ah{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:3px}
+.ff-ah h2{font-family:var(--s-disp);font-size:21px;font-weight:600;margin:0;letter-spacing:-.02em}
+.ff-ah .of{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2);letter-spacing:.06em;text-transform:uppercase}
+.ff-ad{color:var(--s-mut);font-size:13.5px;max-width:70ch;margin:0 0 18px}
+
+/* ---------- home ---------- */
+.ff-hero{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:22px}
+.ff-hero .sub{font-family:var(--s-mono);font-size:11px;color:var(--s-mut2);letter-spacing:.08em;text-transform:uppercase}
+.ff-hero h2{font-family:var(--s-disp);font-size:26px;font-weight:600;margin:2px 0 0;letter-spacing:-.02em}
+.ff-hero .right{margin-left:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.ff-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(252px,1fr));gap:13px}
+.ff-card{text-align:left;background:var(--s-card);border:1px solid var(--s-line);border-radius:var(--s-r);padding:16px 17px;cursor:pointer;font:inherit;color:inherit;transition:.15s;display:flex;flex-direction:column;gap:6px}
+.ff-card:hover{border-color:var(--s-em);transform:translateY(-2px);box-shadow:var(--s-shadow)}
+.ff-card .ttl{font-family:var(--s-disp);font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:8px}
+.ff-card .arr{margin-left:auto;color:var(--s-mut2)}
+.ff-card .big{font-family:var(--s-disp);font-size:25px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.02em;line-height:1.15}
+.ff-card .big.neg{color:var(--s-red)}
+.ff-card .cap{font-size:12.5px;color:var(--s-mut);line-height:1.5}
+.ff-card .cap b{color:var(--s-ink2)}
+.ff-card.attn{border-left:3px solid var(--s-amb)}
+.ff-card.hi{border-left:3px solid var(--s-em)}
+.ff-sec{font-family:var(--s-mono);font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--s-mut2);margin:26px 0 11px;display:flex;align-items:center;gap:10px}
+.ff-sec::after{content:"";flex:1;height:1px;background:var(--s-line)}
+.ff-empty{background:var(--s-card);border:1px dashed var(--s-line2);border-radius:var(--s-r);padding:30px 24px;text-align:center;color:var(--s-mut)}
+.ff-empty b{font-family:var(--s-disp);color:var(--s-ink)}
+
+.ff-attpass{display:flex;gap:34px;flex-wrap:wrap;background:var(--s-card);border:1px solid var(--s-line);
+  border-left:3px solid var(--s-em);border-radius:var(--s-r);padding:15px 20px;margin-bottom:16px}
+.ff-attpass>div{display:flex;flex-direction:column;gap:2px}
+.ff-attpass .k{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--s-mut2)}
+.ff-attpass .v{font-family:var(--s-disp);font-weight:600;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em;color:var(--s-ink);font-size:19px}
+.ff-attpass .v.big{font-size:26px;line-height:1.15;color:var(--s-em-d)}
+
+/* ---------- coppia di valori dentro una scheda ---------- */
+.ff-pair{display:flex;flex-direction:column;gap:9px;margin-top:2px}
+.ff-pair>div{display:flex;flex-direction:column;gap:1px}
+.ff-pair .k{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--s-mut2)}
+.ff-pair .v{font-family:var(--s-disp);font-weight:600;font-size:18px;font-variant-numeric:tabular-nums;
+  letter-spacing:-.02em;color:var(--s-ink)}
+.ff-pair .v.big{font-size:25px;line-height:1.15}
+
+/* ---------- tabella del materiale da consumo ---------- */
+.ff-shared-t.tall{max-height:460px;overflow-y:auto}
+.ff-shared-t.tall thead th{position:sticky;top:0;background:var(--s-card);z-index:2;
+  box-shadow:0 1px 0 var(--s-line)}
+.ff-shared-t tfoot td{border-top:1px solid var(--s-line2);border-bottom:0;padding-top:10px}
+.ff-shared-t td.mu{color:var(--s-mut2)}
+.ff-shared-t td.pos{color:var(--s-em-d)}
+.ff-shared-t td.neg{color:var(--s-red)}
+/* i campi modificabili devono sembrare campi: prima erano testo semplice
+   e non si capiva che si potessero toccare */
+.mt-in{font-family:inherit;font-size:13px;border:1px solid var(--s-line);border-radius:6px;
+  padding:5px 8px;background:var(--s-card2);color:var(--s-ink);width:100%;transition:.12s}
+.mt-in:hover{border-color:var(--s-line2);background:#fff}
+.mt-in:focus{outline:none;border-color:var(--s-em);background:#fff;
+  box-shadow:0 0 0 3px var(--s-em-50)}
+.mt-in::placeholder{color:var(--s-mut2)}
+.mt-nome{min-width:170px}
+.mt-num{font-family:var(--s-mono);font-variant-numeric:tabular-nums;text-align:right;max-width:120px}
+.mt-um{max-width:130px;cursor:pointer}
+/* consumi: quantità e prezzo si correggono in tabella. Una quantità
+   corretta a mano si vede a colpo d'occhio, col pulsantino per rimettere
+   quella del file. */
+.cons-q,.cons-p-in{max-width:104px}
+.cons-q.man{border-color:var(--s-em);background:var(--s-em-50);font-weight:600}
+.cons-undo{margin-left:7px;border:1px solid var(--s-line2);background:var(--s-card2);
+  color:var(--s-mut);font-family:var(--s-mono);font-size:9.5px;letter-spacing:.02em;
+  padding:1px 5px;border-radius:5px;cursor:pointer}
+.cons-undo:hover{border-color:var(--s-em);color:var(--s-em);background:#fff}
+.cons-tab td{vertical-align:middle}
+.mt-del{border:0;background:transparent;color:var(--s-mut2);cursor:pointer;font-size:16px;
+  line-height:1;padding:3px 6px;border-radius:6px}
+.mt-del:hover{background:var(--s-red-50);color:var(--s-red)}
+.mt-drop{border:1.5px dashed var(--s-line2);border-radius:var(--s-r-sm);background:var(--s-card2);
+  padding:20px;text-align:center;color:var(--s-mut);font-size:13px;cursor:pointer}
+.mt-drop:hover,.mt-drop.over{border-color:var(--s-em);background:var(--s-em-50)}
+.mt-drop b{color:var(--s-ink);font-family:var(--s-disp)}
+.mt-drop .em{color:var(--s-em-d);text-decoration:underline}
+.mt-drop small{display:block;margin-top:4px;font-size:11.5px;color:var(--s-mut2)}
+.acc-add{border:1px dashed var(--s-line2);background:transparent;color:var(--s-ink2);
+  font-family:inherit;font-size:12.5px;padding:7px 14px;border-radius:8px;cursor:pointer;margin-left:auto}
+.acc-add:hover{border-color:var(--s-em);color:var(--s-em-d)}
+
+/* ---------- ricerca nel listino servizi ---------- */
+.sp-find{display:flex;align-items:center;gap:9px;margin-bottom:14px;border:1px solid var(--s-line);
+  background:var(--s-card2);border-radius:var(--s-r-sm);padding:7px 12px}
+.sp-find:focus-within{border-color:var(--s-em);background:#fff;box-shadow:0 0 0 3px var(--s-em-50)}
+.sp-find svg{width:16px;height:16px;flex:none;color:var(--s-mut2)}
+.sp-find input{flex:1;min-width:80px;border:0;background:transparent;font-family:inherit;
+  font-size:13.5px;color:var(--s-ink);outline:none;padding:2px 0}
+.sp-find input::-webkit-search-cancel-button{display:none}
+.sp-clr{border:0;background:transparent;color:var(--s-mut2);font-size:17px;line-height:1;
+  cursor:pointer;padding:0 4px;border-radius:5px}
+.sp-clr:hover{color:var(--s-red);background:var(--s-red-50)}
+.sp-cnt{font-family:var(--s-mono);font-size:10.5px;color:var(--s-em-d);white-space:nowrap}
+.sp-none{padding:18px;text-align:center;color:var(--s-mut);font-size:13px}
+
+/* stagionale o tutto l'anno: i tre gruppi fanno anche da filtro */
+.sp-fls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 13px}
+.sp-fl{display:inline-flex;align-items:center;gap:7px;font-family:var(--s-disp);font-size:12px;
+  font-weight:500;border:1px solid var(--s-line2);background:#fff;color:var(--s-ink2);
+  border-radius:999px;padding:5px 12px;cursor:pointer;transition:border-color .12s,background .12s}
+.sp-fl .n{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut);
+  background:var(--s-card3);border-radius:999px;padding:1px 6px}
+.sp-fl:hover{border-color:var(--s-mut2)}
+.sp-fl.anno.on{border-color:var(--s-em);background:var(--s-em-50);color:var(--s-em-d)}
+.sp-fl.bim.on{border-color:#2563EB;background:#EFF6FF;color:#1D4ED8}
+.sp-fl.trim.on{border-color:#7C3AED;background:#F5F3FF;color:#6D28D9}
+.sp-fl.stag.on{border-color:var(--s-amb);background:var(--s-amb-50);color:var(--s-amb)}
+.sp-fl.none.on{border-color:var(--s-mut2);background:var(--s-card2)}
+.sp-fl.on .n{background:#fff}
+.sp-fl.tutti{color:var(--s-mut);border-style:dashed}
+
+/* la colonna Periodo, e una riga d'appoggio del colore del gruppo */
+.sp-stc{white-space:nowrap}
+.sp-stag{font-family:inherit;font-size:12px;border:1px solid var(--s-line2);border-radius:6px;
+  padding:4px 7px;background:#fff;color:var(--s-ink);min-width:132px;cursor:pointer}
+.sp-stag:focus{outline:none;border-color:var(--s-em);box-shadow:0 0 0 3px var(--s-em-50)}
+tr.sp-r>td:first-child{border-left:3px solid transparent;padding-left:9px}
+tr.sp-r.anno>td:first-child{border-left-color:var(--s-em)}
+tr.sp-r.bim>td:first-child{border-left-color:#2563EB}
+tr.sp-r.trim>td:first-child{border-left-color:#7C3AED}
+tr.sp-r.stag>td:first-child{border-left-color:var(--s-amb)}
+tr.sp-r.none>td:first-child{border-left-color:var(--s-line2)}
+tr.sp-r.none .sp-stag{color:var(--s-mut);border-style:dashed}
+/* ragione sociale per esteso, e sotto il nome breve del listino */
+.sp-rs{display:block;font-weight:500;color:var(--s-ink);line-height:1.35}
+.sp-rs.solo{font-weight:400}
+.sp-breve{display:block;font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2);
+  margin-top:2px}
+tfoot tr.sp-sub td{font-size:12px;color:var(--s-mut);font-weight:400;
+  border-top:1px solid var(--s-line);padding-top:7px;padding-bottom:7px}
+tfoot tr.sp-sub.da td{color:var(--s-amb)}
+
+/* ---------- consumi per dipendente ---------- */
+.cons-map{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px;
+  background:var(--s-card2);border:1px solid var(--s-line);border-radius:var(--s-r-sm);padding:11px 14px}
+.cons-map-h{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--s-mut2)}
+.cons-col{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--s-mut)}
+.cons-sel{font-family:inherit;font-size:12px;border:1px solid var(--s-line2);border-radius:6px;
+  padding:4px 7px;background:#fff;color:var(--s-ink);max-width:160px}
+.cons-sel:focus{outline:none;border-color:var(--s-em)}
+table.cons-tab tr.cons-d td{border-top:1px solid var(--s-line2);padding-top:11px;color:var(--s-ink)}
+table.cons-tab tr.cons-d:first-child td{border-top:0}
+table.cons-tab tr.cons-v td{border-bottom:0;padding-top:3px;padding-bottom:3px;color:var(--s-mut)}
+table.cons-tab tr.cons-v td.cons-p{padding-left:22px;font-size:12.5px}
+table.cons-tab tfoot td{border-top:1px solid var(--s-line2);padding-top:10px}
+
+/* ---------- gruppi dentro un'area (es. archivio) ---------- */
+.ff-group{background:var(--s-card);border:1px solid var(--s-line);border-radius:var(--s-r);padding:18px 20px}
+.ff-group+.ff-group,.ff-group+.ff-scope,.ff-scope+.ff-group{margin-top:16px}
+.ff-group-h{font-family:var(--s-disp);font-weight:600;font-size:15px;display:flex;align-items:center;gap:9px;margin-bottom:3px}
+.ff-group-h .src{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--s-mut2);border:1px solid var(--s-line);border-radius:5px;padding:1px 6px}
+.ff-group-d{font-size:12.5px;color:var(--s-mut);margin:0 0 14px;max-width:70ch}
+
+/* ---------- pannello dati condivisi ---------- */
+.ff-shared-t{overflow-x:auto}
+.ff-shared-t table{width:100%;border-collapse:collapse;font-size:13px}
+.ff-shared-t th{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--s-mut2);text-align:left;padding:0 12px 8px 0;font-weight:600;border-bottom:1px solid var(--s-line)}
+.ff-shared-t td{padding:9px 12px 9px 0;border-bottom:1px solid var(--s-line);color:var(--s-ink2);vertical-align:top}
+.ff-shared-t tr:last-child td{border-bottom:0}
+.ff-shared-t td.al{color:var(--s-mut)}
+.ff-shared-t td.st{font-family:var(--s-mono);font-size:11.5px;color:var(--s-em-d);white-space:nowrap}
+.ff-shared-t td.st i{color:var(--s-amb);font-style:normal}
+.ff-bridge{margin-top:16px;border:1px solid var(--s-line);border-left:3px solid var(--s-line2);
+  border-radius:var(--s-r-sm);padding:14px 16px;background:var(--s-card2)}
+.ff-bridge.act{border-left-color:var(--s-em);background:var(--s-em-50);border-color:var(--s-em-100)}
+.ff-bridge .bt{font-family:var(--s-disp);font-weight:600;font-size:13.5px}
+.ff-bridge p{font-size:12.5px;color:var(--s-ink2);margin:5px 0 0;line-height:1.6;max-width:74ch}
+.ff-bridge-b{margin-top:11px;border:1px solid var(--s-em);background:var(--s-em);color:#fff;
+  font-family:var(--s-disp);font-weight:500;font-size:13px;padding:8px 15px;border-radius:8px;cursor:pointer}
+.ff-bridge-b:hover{background:var(--s-em-d);border-color:var(--s-em-d)}
+.ff-bridge-ok{display:inline-block;margin-top:9px;font-family:var(--s-mono);font-size:11px;color:var(--s-em-d)}
+
+/* ---------- pannelli di import da Produzione ---------- */
+.bp-nome{font-weight:500}
+.bp-src{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2);margin-top:2px}
+.bp-auto{font-family:var(--s-mono);font-size:9.5px;color:var(--s-em-d);background:var(--s-em-50);
+  border:1px solid var(--s-em-100);border-radius:5px;padding:1px 6px;margin-left:7px;white-space:nowrap}
+.cc-mese{color:var(--s-amb)}
+.cc-ok{font-family:var(--s-mono);font-size:10px;color:var(--s-em-d)}
+.cc-warn{font-family:var(--s-mono);font-size:10px;color:var(--s-amb)}
+.cc-no{font-family:var(--s-mono);font-size:10px;color:var(--s-mut2)}
+.bp-warn{font-family:var(--s-mono);font-size:9.5px;color:var(--s-amb);background:var(--s-amb-50);
+  border:1px solid var(--s-amb-100);border-radius:5px;padding:1px 6px;margin-left:7px;white-space:nowrap}
+.bp-sel,.uff-sel{font-family:inherit;font-size:12.5px;border:1px solid var(--s-line2);border-radius:7px;
+  padding:5px 8px;background:#fff;color:var(--s-ink);max-width:230px}
+.bp-sel:focus,.uff-sel:focus{outline:none;border-color:var(--s-em)}
+.bp-foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:15px;
+  font-size:12.5px;color:var(--s-mut)}
+.bp-foot .ff-bridge-b{margin:0 0 0 auto}
+.ff-shared-t th .edit{display:inline-block;margin-left:6px;font-size:8.5px;letter-spacing:.06em;
+  color:var(--s-em-d);background:var(--s-em-50);border:1px solid var(--s-em-100);
+  border-radius:4px;padding:0 5px;vertical-align:1px}
+.ff-shared-t th.n,.ff-shared-t td.n{text-align:right;font-family:var(--s-mono);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.acc-ck{display:flex;align-items:center;gap:9px;cursor:pointer}
+.acc-ck input{accent-color:var(--s-em);width:15px;height:15px;flex:none}
+.acc-det{margin-top:14px;border:1px solid var(--s-line);border-radius:var(--s-r-sm);
+  padding:11px 14px;background:var(--s-card2)}
+.acc-det summary{cursor:pointer;font-size:12.5px;color:var(--s-ink2);font-weight:500}
+.acc-det summary::marker{color:var(--s-mut2)}
+.acc-det .ff-shared-t{margin-top:10px}
+.acc-note{font-size:12px;color:var(--s-mut);margin:10px 0 0;line-height:1.6;max-width:74ch}
+
+/* ---------- palette Ctrl+K ---------- */
+.ff-pal{position:fixed;inset:0;z-index:200;background:rgba(11,15,20,.4);display:none;padding:12vh 16px 16px;justify-content:center;align-items:flex-start}
+.ff-pal.on{display:flex}
+.ff-pal-box{width:100%;max-width:520px;background:#fff;border:1px solid var(--s-line);border-radius:var(--s-r);box-shadow:0 24px 60px rgba(11,15,20,.28);overflow:hidden}
+.ff-pal input{width:100%;border:0;border-bottom:1px solid var(--s-line);padding:14px 16px;font-family:inherit;font-size:15px;outline:none;color:var(--s-ink);background:#fff}
+.ff-pal ul{list-style:none;margin:0;padding:6px;max-height:52vh;overflow-y:auto}
+.ff-pal li{padding:9px 11px;border-radius:8px;cursor:pointer;display:flex;align-items:center;gap:10px;font-size:13.5px}
+.ff-pal li .m{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--s-mut2);margin-left:auto}
+.ff-pal li[aria-selected="true"]{background:var(--s-em-50);color:var(--s-em-d)}
+.ff-pal li[aria-selected="true"] .m{color:var(--s-em)}
+.ff-pal .none{padding:16px;color:var(--s-mut);font-size:13.5px;text-align:center}
+
+@media(max-width:700px){
+  .ff-r1{padding:8px 14px;gap:9px}
+  .ff-mods{padding:0 14px}
+  .ff-mod{font-size:12.5px;padding:8px 10px 9px}
+  .ff-subs{padding:7px 14px;position:static}
+  .ff-pane{padding:16px 14px 60px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ==========================================================
+   RIQUADRI NUOVI — panoramica, ricavi per tipo, produzione,
+   caricamento affiancato, archivio dei file
+   ========================================================== */
+.ff-kpi3{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px;margin:2px 0 16px}
+.ff-kpi3>div{background:var(--s-card2);border:1px solid var(--s-line);border-radius:var(--s-r-sm);
+  padding:11px 13px;display:flex;flex-direction:column;gap:2px}
+.ff-kpi3 .k{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--s-mut2)}
+.ff-kpi3 .v{font-family:var(--s-disp);font-size:21px;font-weight:600;letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;color:var(--s-ink)}
+.ff-kpi3 .v.neg{color:var(--s-red)}
+.ff-kpi3 .sub{font-family:var(--s-mono);font-size:10px;color:var(--s-mut2)}
+
+/* bottone "Inizio nuovo mese": piu' grande di tutti, verde, in cima alla Panoramica */
+.ff-nuovo-b{width:100%;display:flex;align-items:center;gap:16px;text-align:left;cursor:pointer;
+  border:1px solid var(--s-em);background:var(--s-em);color:#fff;border-radius:var(--s-r);
+  padding:18px 22px;margin:0 0 20px;font:inherit;transition:.15s;box-shadow:var(--s-shadow-sm)}
+.ff-nuovo-b:hover{background:var(--s-em-d);border-color:var(--s-em-d);transform:translateY(-1px);
+  box-shadow:var(--s-shadow)}
+.ff-nuovo-b .ic{font-size:26px;line-height:1;opacity:.85;flex:none}
+.ff-nuovo-b .tx{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
+.ff-nuovo-b .tx b{font-family:var(--s-disp);font-size:20px;font-weight:600;letter-spacing:-.01em}
+.ff-nuovo-b .tx small{font-size:12.5px;opacity:.9;line-height:1.35}
+.ff-nuovo-b .arr{font-size:26px;opacity:.75;flex:none}
+
+/* la lista dei file da caricare, con il riquadro accanto a ciascuno */
+.ff-nm-bar{display:flex;align-items:center;gap:12px;margin:2px 0 16px;
+  font-size:12.5px;color:var(--s-mut)}
+.ff-nm-prog{flex:0 0 160px;height:7px;border-radius:4px;background:var(--s-card3);overflow:hidden}
+.ff-nm-prog i{display:block;height:100%;background:var(--s-em-l);transition:width .25s}
+.ff-nm-lista{display:flex;flex-direction:column;gap:9px}
+.ff-nm-riga{display:flex;align-items:center;gap:16px;padding:13px 15px;
+  border:1px solid var(--s-line);border-radius:var(--s-r-sm);background:var(--s-card)}
+.ff-nm-riga.ok{border-color:var(--s-em-100);background:var(--s-em-50)}
+.ff-nm-che{flex:1;min-width:0}
+.ff-nm-nome{font-family:var(--s-disp);font-size:14px;font-weight:600;color:var(--s-ink);
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ff-nm-nome .ic{font-size:15px}
+.ff-nm-tag{font-family:var(--s-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--s-mut2);border:1px solid var(--s-line);border-radius:5px;padding:1px 6px;font-weight:500}
+.ff-nm-tag.due{color:var(--s-blue);border-color:var(--s-blue);background:var(--s-blue-50)}
+.ff-nm-tag.opz{color:var(--s-mut2)}
+.ff-nm-a{font-size:12.5px;color:var(--s-mut);margin-top:3px}
+.ff-nm-st{font-family:var(--s-mono);font-size:11px;color:var(--s-mut2);margin-top:4px;
+  word-break:break-word}
+.ff-nm-riga.ok .ff-nm-st{color:var(--s-em-d)}
+/* il riquadro di caricamento accanto a ogni riga: qui non siamo dentro
+   lo scope .mP, quindi lo stile della casella documento se lo porta da se' */
+.ff-nm-box{flex:0 0 190px;text-align:center;cursor:pointer;padding:13px 12px;
+  border:1.5px dashed var(--s-line2);border-radius:var(--s-r-sm);background:#fff;transition:.15s}
+.ff-nm-box:hover,.ff-nm-box.over{border-color:var(--s-em);background:var(--s-em-50)}
+.ff-nm-box.ok{border-style:solid;border-color:var(--s-em);background:var(--s-em-50)}
+.ff-nm-box.ok .doc-h{color:var(--s-em-d)}
+.ff-nm-box.ok small{color:var(--s-em-d);opacity:.8}
+.ff-nm-box.busy{opacity:.55}
+.ff-nm-box .doc-h{font-family:var(--s-disp);font-size:12.5px;font-weight:600;color:var(--s-ink)}
+.ff-nm-box small{display:block;font-size:10.5px;color:var(--s-mut2);margin-top:2px}
+@media (max-width:760px){
+  .ff-nm-riga{flex-direction:column;align-items:stretch;gap:10px}
+  .ff-nm-box{flex:none}
+}
+
+.ff-sub-d{font-size:11.5px;color:var(--s-mut2);margin-top:1px}
+/* due riquadri di caricamento affiancati: fatture singole e lista fatture */
+.ff-due-drop{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+.ff-due-drop>*{margin:0}
+/* cedolino abbinato a una voce d'ufficio, col pulsantino per staccarlo */
+.uff-ced{display:inline-flex;align-items:center;gap:5px;margin-right:8px}
+.uff-ced .uff-off{font-size:11px;text-decoration:none;color:var(--s-mut2)}
+.uff-ced .uff-off:hover{color:var(--s-red)}
+
+/* righe "di cui": rientrate sotto la voce che scompongono, senza riga di
+   separazione, così si legge subito che sono un dettaglio e non altri costi */
+.ff-shared-t tr.dic td{border-bottom:0;padding-top:4px;padding-bottom:4px;
+  font-size:12.5px;color:var(--s-mut)}
+.ff-shared-t tr.dic.ult td{padding-bottom:9px;border-bottom:1px solid var(--s-line)}
+.ff-shared-t tr.dic td:first-child{padding-left:30px;position:relative}
+.ff-shared-t tr.dic td:first-child::before{content:"";position:absolute;left:13px;top:-4px;
+  height:calc(50% + 4px);border-left:1px solid var(--s-line2)}
+.ff-shared-t tr.dic td:first-child::after{content:"";position:absolute;left:13px;top:50%;width:9px;
+  border-top:1px solid var(--s-line2)}
+.ff-shared-t tr.dic td.n{font-family:var(--s-mono);font-variant-numeric:tabular-nums}
+
+/* F24: intestazione di ogni famiglia di tributi, con le sue righe rientrate */
+.ff-shared-t tr.f24-cat td{border-top:1px solid var(--s-line);border-bottom:0;
+  background:var(--s-card2);padding-top:11px;color:var(--s-ink)}
+.ff-shared-t tbody tr.f24-cat:first-child td{border-top:0}
+
+/* imposte e tasse: mese o anno solare */
+.imp-vista{display:inline-flex;gap:0;border:1px solid var(--s-line2);border-radius:999px;
+  overflow:hidden;background:#fff;margin:0 0 14px}
+.imp-vista button{border:0;background:transparent;font-family:var(--s-disp);font-size:12px;
+  font-weight:500;color:var(--s-mut);padding:6px 16px;cursor:pointer}
+.imp-vista button+button{border-left:1px solid var(--s-line2)}
+.imp-vista button:hover{color:var(--s-ink2)}
+.imp-vista button[aria-pressed="true"]{background:var(--s-ink);color:#fff}
+/* la barretta dietro il totale del mese, per vedere i picchi dell'anno */
+table.imp-anno td.n{position:relative}
+.imp-bar{position:absolute;left:8px;right:8px;bottom:4px;height:2px;display:block;
+  background:var(--s-em);opacity:.45;border-radius:2px;margin-left:auto}
+table.imp-anno tbody tr.imp-m{cursor:pointer}
+table.imp-anno tbody tr.imp-m:hover td{background:var(--s-card2)}
+table.imp-anno tbody tr.imp-m.vuoto{cursor:default;color:var(--s-mut2)}
+table.imp-anno tbody tr.imp-m.vuoto:hover td{background:transparent}
+
+/* i file caricati, mese per mese, e i mesi che ne sono senza */
+.ff-group-h .src.manca{color:var(--s-amb);background:var(--s-amb-50);
+  border:1px solid var(--s-amb-100);border-radius:999px;padding:2px 10px}
+table.imp-file tbody tr{cursor:pointer}
+table.imp-file tbody tr:hover td{background:var(--s-card2)}
+table.imp-file td.imp-mm{white-space:nowrap;font-weight:500;width:120px;vertical-align:top}
+.imp-f{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;padding:2px 0}
+.imp-f .ic{flex:none}
+.imp-f .nm{font-family:var(--s-mono);font-size:11.5px;color:var(--s-ink2)}
+.imp-f .az{font-family:var(--s-mono);font-size:10px;letter-spacing:.04em;text-transform:uppercase;
+  color:var(--s-mut);background:var(--s-card3);border-radius:999px;padding:1px 8px}
+.imp-f .mu{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2)}
+.imp-f-no{color:var(--s-amb);font-size:12.5px}
+.imp-f-no b{font-weight:500}
+table.imp-file tr.imp-no.futuro{cursor:default}
+table.imp-file tr.imp-no.futuro .imp-f-no{color:var(--s-mut2)}
+table.imp-file tr.imp-no.futuro:hover td{background:transparent}
+.ff-link{border:0;background:transparent;color:var(--s-em-d);font:inherit;font-size:inherit;
+  padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.ff-src-col{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2)}
+
+/* quota percentuale a barretta */
+.ff-quota{display:inline-block;width:56px;height:5px;border-radius:3px;background:var(--s-card3);
+  margin-right:7px;vertical-align:middle;overflow:hidden}
+.ff-quota i{display:block;height:100%;background:var(--s-em-l)}
+
+/* andamento dei mesi */
+.ff-bars{display:flex;align-items:flex-end;gap:10px;height:132px;padding:6px 2px 0;overflow-x:auto}
+.ff-bar-m{flex:1;min-width:34px;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+.ff-bar-m .cols{flex:1;display:flex;align-items:flex-end;gap:3px;width:100%;justify-content:center}
+.ff-bar-m i{display:block;width:12px;border-radius:3px 3px 0 0}
+.ff-bar-m i.ric{background:var(--s-em-l)}
+.ff-bar-m i.cos{background:var(--s-line2)}
+.ff-bar-m .lb{font-family:var(--s-mono);font-size:9px;color:var(--s-mut2);text-align:center;line-height:1.25}
+.ff-legend{display:flex;gap:14px;margin-top:6px;font-family:var(--s-mono);font-size:9.5px;color:var(--s-mut2)}
+.ff-legend span{display:flex;align-items:center;gap:5px}
+.ff-legend span::before{content:"";width:9px;height:9px;border-radius:2px}
+.ff-legend .ric::before{background:var(--s-em-l)}
+.ff-legend .cos::before{background:var(--s-line2)}
+
+/* carica i dati: due lati speculari */
+.ff-due{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+@media (max-width:860px){ .ff-due{grid-template-columns:1fr} }
+.ff-lato{background:var(--s-card);border:1px solid var(--s-line);border-radius:var(--s-r);overflow:hidden}
+.ff-lato.on{border-color:var(--s-em);box-shadow:var(--s-shadow)}
+.ff-lato-h{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--s-card2);
+  border-bottom:1px solid var(--s-line);flex-wrap:wrap}
+.ff-lato.on .ff-lato-h{background:var(--s-em-50);border-bottom-color:var(--s-em-100)}
+.ff-lato-h .nome{font-family:var(--s-disp);font-weight:600;font-size:14.5px}
+.ff-lato-h .tag{margin-left:auto;font-family:var(--s-mono);font-size:9.5px;color:var(--s-em-d);
+  background:#fff;border:1px solid var(--s-em-100);border-radius:6px;padding:2px 7px}
+.ff-lato-b{margin-left:auto;font-family:var(--s-disp);font-size:11.5px;font-weight:500;
+  border:1px solid var(--s-line2);background:#fff;color:var(--s-ink2);border-radius:999px;
+  padding:5px 13px;cursor:pointer}
+.ff-lato-b:hover{border-color:var(--s-em);color:var(--s-em-d)}
+.ff-lato-b-body{padding:14px 16px 16px}
+.ff-lato-off{color:var(--s-mut);font-size:12.5px;margin:0}
+.ff-lato-note{margin-top:14px;font-size:12px;color:var(--s-mut2)}
+.ff-lato-slot .docgrid{grid-template-columns:1fr!important}
+
+/* archivio dei file */
+table.ff-arc td .ic{margin-right:8px}
+table.ff-arc td{vertical-align:top}
+.arc-del{font-size:15px}
+
+/* filtri della tabella delle righe lette dalle fatture */
+.fatt-filtri{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:10px 0 8px}
+.fatt-chips{display:flex;gap:6px;flex-wrap:wrap}
+.fatt-chip{font-family:inherit;font-size:12px;border:1px solid var(--s-line);background:#fff;
+  color:var(--s-ink2);padding:4.5px 11px;border-radius:999px;cursor:pointer;
+  display:flex;align-items:center;gap:7px;white-space:nowrap}
+.fatt-chip:hover{border-color:var(--s-line2)}
+.fatt-chip.on{background:var(--s-ink);color:#fff;border-color:var(--s-ink)}
+.fatt-chip .n{font-family:var(--s-mono);font-size:9.5px;color:var(--s-mut2)}
+.fatt-chip.on .n{color:rgba(255,255,255,.7)}
+.fatt-chip.todo{border-color:var(--s-amb);color:var(--s-amb)}
+.fatt-chip.todo .n{background:var(--s-amb-100);color:var(--s-amb);padding:0 5px;border-radius:5px}
+.fatt-chip.todo.on{background:var(--s-amb);color:#fff;border-color:var(--s-amb)}
+.fatt-cerca{position:relative;flex:1;min-width:220px;max-width:420px}
+.fatt-cerca .mt-in{padding-right:30px}
+.fatt-clr{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;
+  color:var(--s-mut2);font-size:15px;line-height:1;cursor:pointer;padding:2px 5px;border-radius:6px}
+.fatt-clr:hover{background:var(--s-card3);color:var(--s-ink2)}
+.fatt-esito{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut);margin-bottom:8px}
+tr.fatt-riga{cursor:pointer}
+tr.fatt-riga:hover td{background:var(--s-card2)}
+tr.fatt-riga.on td{background:var(--s-em-50)}
+
+/* quadratura fra voci classificate e fatturato */
+.ff-quadra{display:flex;flex-direction:column;gap:5px;border-radius:var(--s-r-sm);
+  padding:13px 16px;margin:2px 0 16px;font-size:13px;line-height:1.55;border:1px solid}
+.ff-quadra b{font-family:var(--s-disp)}
+.ff-quadra.ok{background:var(--s-em-50);border-color:var(--s-em-100);color:var(--s-ink2)}
+.ff-quadra.ok>b{color:var(--s-em-d)}
+.ff-quadra.ko{background:var(--s-amb-50);border-color:var(--s-amb-100);color:var(--s-ink2)}
+.ff-quadra.ko>b{color:var(--s-amb)}
+.ff-quadra.ko.grave{background:var(--s-red-50);border-color:#FECACA}
+.ff-quadra.ko.grave>b{color:var(--s-red)}
+.ff-quadra-b{align-self:flex-start;margin-top:7px;font-family:var(--s-disp);font-size:12px;
+  font-weight:500;border:1px solid var(--s-line2);background:#fff;color:var(--s-ink2);
+  border-radius:999px;padding:5px 13px;cursor:pointer}
+.ff-quadra-b:hover{border-color:var(--s-amb);color:var(--s-amb)}
+
+/* ── Panoramica con lo switch su "Tutte": i conti delle due aziende sommati ── */
+.ff-gr-nota{font-family:var(--s-mono);font-size:10.5px;letter-spacing:.04em;
+  text-transform:uppercase;color:var(--s-em-d);background:var(--s-em-50);
+  border:1px solid var(--s-em-100);border-radius:999px;display:inline-block;
+  padding:4px 12px;margin:0 0 12px}
+.ff-gr-dett{margin-top:16px}
+.ff-gr-dett small{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut)}
+.ff-gr-min{font-family:var(--s-mono);font-size:10.5px;line-height:1.6;
+  color:var(--s-mut);margin-top:9px}
+
+/* F24 · i codici che l'app non sa nominare */
+table.f24-ign td.st{font-family:var(--s-mono);font-size:12px;color:var(--s-ink2);width:80px}
+table.f24-ign .f24-nome{width:100%;min-width:200px}
+table.f24-ign .f24-cat{min-width:150px;font-family:inherit;font-size:12px;
+  border:1px solid var(--s-line2);border-radius:6px;padding:4px 7px;background:#fff}
+
+/* riscontro in banca: le deleghe contro le uscite del conto */
+table.bk-t td{vertical-align:top}
+table.bk-t tr.bk-ok>td:first-child{color:var(--s-em-d)}
+table.bk-t tr.bk-forse>td:first-child{color:var(--s-amb)}
+table.bk-t tr.bk-no>td:first-child{color:var(--s-red);font-weight:500}
+table.bk-t tr.bk-no td.mu{color:var(--s-red)}
+table.bk-t.orf td{font-size:12.5px}
+table.bk-t.orf td.mu{font-family:var(--s-mono);font-size:10.5px}
+
+/* foglio presenze contro interventi */
+table.cf-t thead th{line-height:1.3}
+table.cf-t tbody tr.cf-r{cursor:pointer}
+table.cf-t tbody tr.cf-r:hover>td{background:var(--s-card2)}
+table.cf-t tbody tr.cf-r.on>td{background:var(--s-card3)}
+table.cf-t tbody tr.cf-r.ok>td:first-child{color:var(--s-mut)}
+td.cf-ko{color:var(--s-red);font-weight:500}
+td.cf-gr{color:var(--s-amb);font-weight:500}
+tr.cf-det>td{background:var(--s-card2);padding:4px 12px 12px!important}
+.cf-l{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;padding:8px 0;
+  border-top:1px solid var(--s-line)}
+.cf-l:first-child{border-top:0}
+.cf-l>b{font-family:var(--s-disp);font-size:12.5px;font-weight:500;color:var(--s-red)}
+.cf-l.gr>b{color:var(--s-amb)}
+.cf-l>.mu{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2)}
+.cf-g{font-family:var(--s-mono);font-size:11px;background:#fff;border:1px solid var(--s-line2);
+  border-radius:5px;padding:1px 7px;color:var(--s-ink2)}
+.cf-n{flex-basis:100%;font-size:11.5px;color:var(--s-mut);line-height:1.5;margin-top:3px}
+table.cf-d td.cf-dt{font-family:var(--s-mono);font-size:11.5px;white-space:nowrap;color:var(--s-ink2)}
+table.cf-d tr.cf-s.ko>td:first-child{box-shadow:inset 3px 0 0 var(--s-red)}
+table.cf-d tr.cf-s.gr>td:first-child{box-shadow:inset 3px 0 0 var(--s-amb)}
+table.cf-d td:first-child{padding-left:11px}
+.cf-b{font-family:var(--s-mono);font-size:10px;letter-spacing:.04em;text-transform:uppercase;
+  border-radius:999px;padding:2px 8px;margin-right:7px;white-space:nowrap}
+tr.cf-s.ko .cf-b{background:var(--s-red-50);color:var(--s-red)}
+tr.cf-s.gr .cf-b{background:var(--s-amb-50);color:var(--s-amb)}
+
+/* ---------- media ore settimanale ---------- */
+.mo-tab th small{font-family:var(--s-mono);font-size:9px;color:var(--s-mut2);font-weight:400;margin-left:2px}
+.mo-tab td.mo-alta{color:var(--s-amb);font-weight:600;background:var(--s-amb-50)}
+.mo-tab td.mo-tot{font-weight:700;border-left:1px solid var(--s-line)}
+.mo-tab tbody td[title]{cursor:help}
+
+/* ---------- orario multiperiodale ---------- */
+.or-unita{display:inline-flex;align-items:center;gap:6px;margin-left:4px}
+.or-unita select{font-family:var(--s-disp);font-size:12px;font-weight:500;border:1px solid var(--s-line);
+  border-radius:7px;padding:3px 7px;background:var(--s-card);color:var(--s-ink);cursor:pointer}
+.or-cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:7px;margin-top:14px}
+.or-cal label{display:flex;flex-direction:column;gap:3px}
+.or-cal span{font-family:var(--s-mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--s-mut);text-align:center}
+.or-cal input{font-family:var(--s-mono);font-size:13px;text-align:center;padding:7px 4px;
+  border:1px solid var(--s-line);border-radius:8px;background:var(--s-card);color:var(--s-ink);width:100%}
+.or-cal input:focus{outline:none;border-color:var(--s-em);box-shadow:0 0 0 3px var(--s-em-50)}
+.or-b40{font-family:var(--s-disp);font-size:11.5px;font-weight:500;border:1px solid var(--s-line2);
+  background:var(--s-card);color:var(--s-ink2);border-radius:7px;padding:3px 9px;cursor:pointer;margin-left:6px}
+.or-b40:hover{background:var(--s-card3)}
+/* il prospetto dell'orario ha colonne lunghe: le intestazioni vanno a capo
+   e i numeri stringono, così sta dentro lo schermo */
+.or-tab th,.or-mesi th{white-space:normal}
+.or-tab td,.or-tab th{padding-right:8px}
+.or-tab td.n,.or-mesi td.n{font-size:11.5px}
+/* la nota «su N mesi con presenze» va sotto il numero, non di fianco */
+.or-tab td.n small.mu,.or-mesi td.n small.mu{display:block;font-size:9.5px;white-space:normal}
+.or-h{font-size:.84em}
+.or-tab tr.or-r{cursor:pointer}
+.or-tab tr.or-r:hover{background:var(--s-card2)}
+.or-tab tr.or-r.on{background:var(--s-em-50)}
+.or-tab td.pos{color:var(--s-em-d)}
+.or-tab td.neg,.or-mesi td.neg{color:var(--s-red)}
+.or-mesi td.pos{color:var(--s-em-d)}
+.or-mesi tr.or-oltre{background:var(--s-amb-50)}
+.or-tag{font-family:var(--s-mono);font-size:9px;letter-spacing:.06em;text-transform:uppercase;
+  border-radius:999px;padding:2px 7px;white-space:nowrap}
+.or-tag.ok{color:var(--s-em-d);background:var(--s-em-50);border:1px solid var(--s-em-100)}
+.or-tag.ko{color:var(--s-amb);background:var(--s-amb-50);border:1px solid var(--s-amb-100)}
+.or-tag.gr{color:var(--s-mut);background:var(--s-card3);border:1px solid var(--s-line)}
+.or-det>td{padding:0!important;background:var(--s-card2)}
+.or-det-in{padding:14px 16px}
+.arc-fisso{color:var(--s-mut2);cursor:help;font-family:var(--s-mono);font-size:12px}
+.or-tab .or-sub th{font-family:var(--s-mono);font-size:9px;letter-spacing:.06em;text-transform:none;
+  color:var(--s-mut2);font-weight:400;padding-top:0;padding-bottom:6px;text-align:right}
+.or-h{color:var(--s-mut2);font-weight:400;white-space:nowrap}
+
+/* ---------- banca ore ---------- */
+.bo-in{width:62px;font-family:var(--s-mono);font-size:12px;text-align:right;
+  border:1px solid var(--s-line2);border-radius:7px;padding:3px 6px;background:#fff}
+.bo-in:focus{outline:none;border-color:var(--s-em);box-shadow:0 0 0 3px var(--s-em-50)}
+/* quanto del tetto è occupato, in una barra sottile */
+.bo-bar{display:block;height:6px;border-radius:999px;background:var(--s-card3);
+  border:1px solid var(--s-line);overflow:hidden;margin:0 0 3px auto;width:92px}
+.bo-bar i{display:block;height:100%;background:var(--s-em-l);border-radius:999px}
+.bo-bar.att i{background:var(--s-amb)}
+.bo-bar.ko{border-color:var(--s-amb-100)}
+.bo-bar.ko i{background:var(--s-red)}
+.bo-tab td.pos,.bo-per td.pos{color:var(--s-em-d)}
+.bo-tab td small,.bo-per td small{display:block;font-family:var(--s-mono);font-size:9px;
+  color:var(--s-mut2);font-weight:400;line-height:1.3;margin-top:1px}
+.bo-tab tfoot td{border-top:1.5px solid var(--s-line2);font-weight:600}
+.bo-per td{vertical-align:top}
+
+/* ---------- i due riquadri di caricamento interventi ---------- */
+.ci-due{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin-top:14px}
+.ci-due .ci-drop{margin:0}
+
+/* la domanda prima di caricare: di quale azienda e' questo file */
+.ci-q{margin-top:14px;border:1px solid var(--s-blue);border-radius:var(--s-r);
+  background:var(--s-blue-50);overflow:hidden}
+.ci-q-h{padding:13px 16px 11px}
+.ci-q-h b{display:block;font-family:var(--s-disp);font-size:15px;font-weight:600;color:#1E3A8A}
+.ci-q-h span{display:block;margin-top:4px;font-size:12.5px;color:#1E40AF;max-width:70ch}
+.ci-q-r{display:flex;align-items:center;gap:12px;padding:9px 16px;background:#fff;
+  border-top:1px solid var(--s-blue-100,#DBEAFE)}
+.ci-q-r .nm{flex:1;font-family:var(--s-mono);font-size:12px;color:var(--s-ink2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ci-q-r.manca{background:var(--s-amb-50)}
+.ci-q-seg{display:inline-flex;border:1px solid var(--s-line2);border-radius:9px;overflow:hidden;flex:none}
+.ci-q-seg button{border:0;background:#fff;padding:6px 14px;font-family:var(--s-disp);font-size:12.5px;
+  font-weight:500;color:var(--s-mut);cursor:pointer;border-right:1px solid var(--s-line)}
+.ci-q-seg button:last-child{border-right:0}
+.ci-q-seg button:hover{background:var(--s-card3);color:var(--s-ink2)}
+.ci-q-seg button[aria-pressed="true"]{background:var(--s-blue);color:#fff}
+/* la riga dei mesi: anno con le frecce, dodici caselle, e sotto il conto */
+.ci-q-m{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px 10px;background:#fff;
+  border-top:1px dashed var(--s-blue-100,#DBEAFE)}
+.ci-q-m.manca{background:var(--s-amb-50)}
+.ci-m-lab{font-size:11.5px;color:var(--s-mut);min-width:94px}
+.ci-m-anno{display:inline-flex;align-items:center;gap:2px;flex:none}
+.ci-m-anno b{font-family:var(--s-mono);font-size:12px;min-width:38px;text-align:center}
+.ci-m-anno button{border:1px solid var(--s-line2);background:#fff;width:22px;height:22px;border-radius:7px;
+  cursor:pointer;color:var(--s-ink2);font-size:13px;line-height:1;padding:0}
+.ci-m-anno button:hover{background:var(--s-card3)}
+.ci-m-grid{display:inline-flex;gap:3px;flex-wrap:wrap}
+.ci-m-grid button{border:1px solid var(--s-line2);background:#fff;border-radius:7px;cursor:pointer;
+  font-family:var(--s-mono);font-size:10.5px;padding:4px 7px;color:var(--s-mut);text-transform:uppercase}
+.ci-m-grid button:hover{background:var(--s-card3);color:var(--s-ink2)}
+.ci-m-grid button[aria-pressed="true"]{background:var(--s-blue);border-color:var(--s-blue);color:#fff}
+.ci-m-n{font-size:11.5px;color:var(--s-mut2);margin-left:auto;white-space:nowrap}
+.ci-q-m.manca .ci-m-n{color:var(--s-amb)}
+.ci-q-b{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px;
+  border-top:1px solid var(--s-blue-100,#DBEAFE);background:#fff}
+.ci-q-b .ff-quadra-b[disabled]{opacity:.5;cursor:not-allowed}
+.ci-q-x{border:1px solid var(--s-line2);background:#fff;color:var(--s-mut);font-family:var(--s-disp);
+  font-size:12.5px;padding:7px 13px;border-radius:9px;cursor:pointer}
+.ci-q-x:hover{background:var(--s-card3);color:var(--s-ink2)}
+.ci-q-n{margin-left:auto;font-size:11.5px;color:var(--s-mut2)}
+
+</style>
+<style>/* ===== FluentImposte ===== */
+/* =========================================================================
+   FLUENTIMPOSTE · stili
+   Prende i colori e i caratteri dalla shell di FluentFinance (shell.css),
+   così le due app si somigliano, ma la pagina è sua: una sola colonna,
+   niente menu laterale. Qui si fa una cosa sola — leggere F24 e prospetti
+   contabili — e il posto per farla deve essere ovvio appena si apre.
+   ========================================================================= */
+body{margin:0;background:var(--s-paper);color:var(--s-ink);
+  font-family:var(--s-body);font-size:14px;line-height:1.5}
+*{box-sizing:border-box}
+
+.im-top{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;
+  flex-wrap:wrap;padding:22px 26px 16px;background:var(--s-card);
+  border-bottom:1px solid var(--s-line)}
+.im-brand{font-family:var(--s-disp);font-size:21px;font-weight:500;letter-spacing:-.4px}
+.im-brand b{font-weight:700}
+.im-sub{color:var(--s-mut);font-size:12.5px;margin-top:2px}
+
+/* lo switch azienda: le stesse tre scelte di FluentFinance */
+.im-sw{display:flex;gap:2px;padding:3px;background:var(--s-card3);border-radius:10px}
+.im-sw button{appearance:none;border:0;background:transparent;cursor:pointer;
+  font:inherit;font-size:12.5px;padding:6px 13px;border-radius:7px;color:var(--s-ink3)}
+.im-sw button[aria-pressed="true"]{background:var(--s-card);color:var(--s-ink);
+  font-weight:600;box-shadow:var(--s-shadow-sm)}
+
+.im-main{max-width:1180px;margin:0 auto;padding:22px 26px 60px}
+.im-box{background:var(--s-card);border:1px solid var(--s-line);border-radius:var(--s-r);
+  padding:18px 20px;box-shadow:var(--s-shadow-sm)}
+.im-h{font-family:var(--s-disp);font-size:15px;font-weight:600;margin:0 0 4px}
+.im-d{color:var(--s-mut);font-size:12.5px;margin:0 0 14px;max-width:72ch}
+.im-note{color:var(--s-mut);font-size:12px;margin:12px 0 0;max-width:80ch}
+.im-note b{color:var(--s-ink3)}
+
+/* il riquadro dove si trascinano i PDF */
+.im-drop{border:1.5px dashed var(--s-line2);border-radius:var(--s-r-sm);padding:26px 18px;
+  text-align:center;cursor:pointer;background:var(--s-card2);transition:.12s}
+.im-drop:hover{border-color:var(--s-em-l);background:var(--s-em-50)}
+.im-drop.over{border-color:var(--s-em);background:var(--s-em-50)}
+.im-drop.busy{opacity:.55;pointer-events:none}
+.im-drop b{display:block;font-size:14.5px;margin-bottom:3px}
+.im-drop small{color:var(--s-mut);font-size:12px}
+.im-dest{display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:0 0 12px;font-size:12.5px;color:var(--s-ink3)}
+.im-dest select{font:inherit;font-size:12.5px;padding:5px 8px;border-radius:7px;
+  border:1px solid var(--s-line2);background:var(--s-card)}
+
+/* l'esito del caricamento, una riga per file */
+.im-esito{margin:14px 0 0;padding:0;list-style:none;font-size:12.5px}
+.im-esito li{padding:5px 0;border-top:1px solid var(--s-line)}
+.im-esito li:first-child{border-top:0}
+.im-esito .ok{color:var(--s-em-d)}
+.im-esito .ko{color:var(--s-red)}
+.im-esito .mu{color:var(--s-mut)}
+
+.im-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:22px 0 0}
+.im-tabs button{appearance:none;border:1px solid transparent;background:transparent;
+  cursor:pointer;font:inherit;font-size:13px;padding:8px 14px;border-radius:9px;
+  color:var(--s-ink3)}
+.im-tabs button:hover{background:var(--s-card3)}
+.im-tabs button[aria-selected="true"]{background:var(--s-card);color:var(--s-ink);
+  font-weight:600;border-color:var(--s-line);box-shadow:var(--s-shadow-sm)}
+.im-vista{margin-top:14px;display:flex;flex-direction:column;gap:16px}
+
+/* tabelle */
+.im-t{overflow-x:auto;border:1px solid var(--s-line);border-radius:var(--s-r-sm);
+  background:var(--s-card)}
+.im-t table{width:100%;border-collapse:collapse;font-size:12.5px}
+.im-t th,.im-t td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--s-line);
+  white-space:nowrap}
+.im-t thead th{background:var(--s-card2);font-size:11px;text-transform:uppercase;
+  letter-spacing:.4px;color:var(--s-mut);font-weight:600;position:sticky;top:0}
+.im-t tbody tr:hover{background:var(--s-card2)}
+.im-t td.n,.im-t th.n{text-align:right;font-family:var(--s-mono);font-variant-numeric:tabular-nums}
+.im-t tfoot td{font-weight:700;background:var(--s-card3);border-bottom:0}
+.im-t .mu{color:var(--s-mut2)}
+.im-t .cre{color:var(--s-em-d)}
+.im-t .zero{color:var(--s-mut2)}
+.im-t tr.im-tot td{background:var(--s-card2);font-weight:600}
+.im-t .sub{display:block;font-size:11px;color:var(--s-mut);white-space:normal;
+  max-width:46ch;margin-top:2px}
+
+/* la barra dell'anno, per vedere a occhio dove si è pagato di più */
+.im-bar{display:block;height:7px;border-radius:4px;background:var(--s-card3);
+  min-width:90px;margin-top:5px;overflow:hidden}
+.im-bar i{display:block;height:100%;background:var(--s-em-l);border-radius:4px}
+
+.im-vuoto{text-align:center;padding:34px 18px;color:var(--s-mut)}
+.im-vuoto b{display:block;color:var(--s-ink2);font-size:15px;margin-bottom:5px;
+  font-family:var(--s-disp)}
+
+.im-pill{display:inline-block;padding:1px 7px;border-radius:20px;font-size:10.5px;
+  font-weight:600;letter-spacing:.2px;vertical-align:1px}
+.im-pill.f24{background:var(--s-blue-50);color:var(--s-blue)}
+.im-pill.pro{background:var(--s-em-50);color:var(--s-em-d)}
+.im-pill.new{background:var(--s-amb-100);color:var(--s-amb)}
+
+.im-in{font:inherit;font-size:12.5px;padding:4px 7px;border-radius:6px;
+  border:1px solid var(--s-line2);background:var(--s-card);width:100%;max-width:230px}
+.im-t select.im-in{max-width:150px}
+.im-b{appearance:none;border:1px solid var(--s-line2);background:var(--s-card);
+  cursor:pointer;font:inherit;font-size:12px;padding:5px 11px;border-radius:7px;
+  color:var(--s-ink3)}
+.im-b:hover{border-color:var(--s-em-l);color:var(--s-em-d)}
+.im-b.ko:hover{border-color:var(--s-red);color:var(--s-red)}
+
+.im-foot{margin-top:26px;color:var(--s-mut2);font-size:11.5px;text-align:center}
+
+.im-toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,16px);
+  background:var(--s-ink);color:#fff;padding:10px 18px;border-radius:10px;
+  font-size:13px;box-shadow:var(--s-shadow);opacity:0;pointer-events:none;
+  transition:.18s;max-width:86vw;text-align:center}
+.im-toast.on{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:640px){
+  .im-top{padding:16px 16px 12px}
+  .im-main{padding:16px 16px 50px}
+  .im-box{padding:14px 15px}
+}
+
+/* l'esito del caricamento: un anno di deleghe e' un elenco lungo quanto
+   la pagina, e spingerebbe giu' le tabelle */
+.im-sommario{margin:14px 0 6px;font-size:12.5px;color:var(--s-ink3)}
+.im-sommario .ko{color:var(--s-red)}
+.im-esito.lunga{max-height:188px;overflow-y:auto;padding-right:8px;
+  border:1px solid var(--s-line);border-radius:var(--s-r-sm);padding-left:10px}
+
+/* gli estratti conto e l'esito dell'incrocio con le deleghe */
+.im-pill.ban{background:var(--s-vio-50,#efe9fb);color:var(--s-vio,#6b4fa8)}
+.pag-ok{color:var(--s-em-d);font-weight:600}
+.pag-amb{color:var(--s-amb);font-weight:600}
+.pag-ko{color:var(--s-red);font-weight:600}
+.pag-mu{color:var(--s-mut2)}
+.im-h .src{float:right;font-family:var(--s-body);font-size:11.5px;font-weight:500;
+  color:var(--s-mut);letter-spacing:0}
+
+/* le due aziende, una tabella per ciascuna */
+.im-az-blocco{margin-bottom:20px}
+.im-az-blocco:last-of-type{margin-bottom:6px}
+.im-sub-h{font-family:var(--s-disp);font-size:13.5px;font-weight:600;margin:0 0 7px;
+  color:var(--s-ink2);display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.im-sub-h .src{float:none;font-family:var(--s-body);font-size:11.5px;font-weight:500;
+  color:var(--s-mut)}
+
+/* gli appunti scritti a mano: la terza fonte */
+.im-pill.not{background:var(--s-amb-100,#fdf2d8);color:var(--s-amb,#8a6a1a)}
+.im-pill.amb{background:var(--s-amb-100,#fdf2d8);color:var(--s-amb,#8a6a1a);
+  font-weight:700;cursor:help}
+.im-pill.ok{background:var(--s-em-50,#e3f5ec);color:var(--s-em-d,#1d7a52);font-weight:700}
+
+</style>
+</head>
+<body>
+<header class="im-top">
+  <div class="im-id">
+    <div class="im-brand">Fluent<b>Imposte</b></div>
+    <div class="im-sub">F24 e prospetti contabili · tutte le imposte, anno per anno</div>
+  </div>
+  <div class="im-sw" id="imSw" role="group" aria-label="Azienda"></div>
+</header>
+
+<main class="im-main">
+  <section id="imCarica" class="im-box"></section>
+  <nav class="im-tabs" id="imTabs" role="tablist"></nav>
+  <section id="imVista" class="im-vista"></section>
+  <footer class="im-foot">
+    I documenti restano in questo browser: niente esce dal computer. Il PDF non
+    viene conservato — si tiene quello che c'è scritto dentro.
+  </footer>
+</main>
+
+<div id="imToast" class="im-toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ═════════ LETTORI DEI DOCUMENTI FISCALI (gli stessi di FluentFinance) ═════════ */
+/* =========================================================================
+   I LETTORI DEI DOCUMENTI FISCALI
+   Un F24 e un prospetto contabile si leggono allo stesso modo in tutte le
+   app: qui sta il lettore, una volta sola. Lo usano FluentFinance, dentro
+   Produzione, e FluentImposte, che non ha Produzione e legge e basta.
+   Prima stava dentro prod.js: due copie dello stesso parser avrebbero
+   voluto dire due comportamenti diversi sullo stesso PDF, che e' il modo
+   piu' sicuro di non capire piu' quale dei due ha ragione.
+
+   Dell'F24 il lettore ricava anche la SCADENZA e il mese di competenza
+   dalla rateazione: e' per questo che FluentImposte puo' archiviare anni di
+   deleghe senza che si debba dire a quale mese appartengono — lo dice la
+   delega.
+   ========================================================================= */
+/* Da quando FluentImposte ha un suo albero sorgenti e una sua chat,
+   questo file esiste in due copie — una per albero — e due copie dello
+   stesso parser sono esattamente la cosa che non si voleva. Il rimedio
+   non e' tecnico, e' una regola piu' un numero:
+
+   REGOLA  Questo file lo cambia chi lavora su FluentImposte. Quando
+           cambia, la copia va passata all'albero di FluentFinance e
+           quell'app va ricompilata.
+   NUMERO  VERSIONE qui sotto, che le due app stampano nel riquadro di
+           caricamento. Se due app leggono lo stesso PDF e dicono due
+           cose diverse, la prima domanda e' se hanno lo stesso lettore —
+           e la risposta si legge senza aprire un terminale.
+
+   Si alza di mano a ogni cambiamento vero del lettore, non per un
+   commento riscritto. */
+/* Tutto chiuso qui dentro: in un file unico gli script dividono lo stesso
+   spazio dei nomi, e un const di qui che si chiama come uno della shell
+   fa saltare l'intero blocco — questa versione ci sarebbe cascata dentro
+   subito, se l'avessi scritta qui fuori. Fuori esce solo window.FFL. */
+(function(){
+const VERSIONE = '2026-11-19';
+
+if(window.pdfjsLib){try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}catch(_){}}
+const euIt=s=>{if(s==null)return 0;const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(v)?0:v;};
+async function pdfText(buf){
+  if(!window.pdfjsLib) throw new Error('pdf.js non disponibile (serve connessione)');
+  const doc=await pdfjsLib.getDocument({data:buf}).promise; let out='';
+  for(let p=1;p<=doc.numPages;p++){const pg=await doc.getPage(p);const c=await pg.getTextContent();out+=c.items.map(i=>i.str).join(' ')+'\n';}
+  return out;
+}
+const F24CODES={
+ '1001':'Ritenute IRPEF – lavoro dipendente','1002':'Ritenute IRPEF – conguaglio',
+ '1004':'Ritenute IRPEF – redditi assimilati','1012':'Ritenute IRPEF – TFR/arretrati',
+ '1040':'Ritenute IRPEF – lavoro autonomo','1627':'Credito trattamento integrativo',
+ '1701':'Credito trattamento integrativo L.207/24','1704':'Credito art.1 c.4 L.207/2024',
+ '2001':'IRES \u2013 acconto prima rata','2002':'IRES \u2013 acconto seconda rata',
+ '2003':'IRES \u2013 saldo','3800':'IRAP \u2013 saldo','3812':'IRAP \u2013 acconto prima rata',
+ '3813':'IRAP \u2013 acconto seconda rata','3918':'IMU \u2013 immobili',
+ '3802':'Addizionale regionale IRPEF','3847':'Add. comunale IRPEF – acconto',
+ '3848':'Add. comunale IRPEF – saldo','6781':'Eccedenza versamenti ritenute',
+ '8906':'Sanzione ravvedimento','8944':'Interessi ravvedimento','8948':'Sanzione ravvedimento – tributi',
+ '6001':'IVA mensile – gennaio','6002':'IVA mensile – febbraio','6003':'IVA mensile – marzo',
+ '6004':'IVA mensile – aprile','6005':'IVA mensile – maggio','6006':'IVA mensile – giugno',
+ '6007':'IVA mensile – luglio','6008':'IVA mensile – agosto','6009':'IVA mensile – settembre',
+ '6010':'IVA mensile – ottobre','6011':'IVA mensile – novembre','6012':'IVA mensile – dicembre',
+ '6031':'IVA trim. 1','6032':'IVA trim. 2','6033':'IVA trim. 3','6034':'IVA trim. 4','6099':'IVA saldo annuale',
+ 'DM10':'Contributi INPS dipendenti (DM10)','C10':'Contributi INPS collaboratori (C10)','CXX':'INPS gestione separata'};
+const IRPEF_CODES=new Set(['1001','1002','1004','1012','1040','1701','1704','3802','3847','3848']);
+const INPS_CODES=new Set(['DM10','C10','CXX']);
+
+/* Il prospetto contabile del consulente. Non e' un documento normato: ogni
+   software di paghe lo stampa a modo suo, quindi di ogni numero si cerca
+   prima l'etichetta precisa e poi una di riserva, e quello che non si
+   trova resta null — mai indovinato.
+
+   L'INAIL del mese e' la somma di due righe: il "Premio" dei dipendenti e
+   l'"Inail c/COMMITTENTE" dei collaboratori. Prendere solo la prima lascia
+   fuori un pezzo di costo, che sul prospetto di ottobre 2026 di Sanitech
+   sono 8,72 € su 114,04. */
+function parseProspetto(t){
+  const one=re=>{const m=t.match(re);return m?euIt(m[1]):null;};
+  const inps=one(/Totale\s*C\s*\/?\s*S\s+([\d.]+,\d{2})/i);
+
+  const premio=one(/\bPremio\s+(-?[\d.]+,\d{2})/i);
+  const comm=one(/Inail\s+c\/\s*COMMITTENTE\s+(-?[\d.]+,\d{2})/i);
+  const inail=(premio==null&&comm==null)?null:Math.round(((premio||0)+(comm||0))*100)/100;
+
+  /* L'IRPEF, nei prospetti fatti a tabella, e' il TOTALE della sezione:
+     sommare le righe a mano sbaglierebbe, perche' in mezzo ci sono i
+     "TOTALE TRIBUTO" delle addizionali comunali, che sono subtotali e si
+     conterebbero due volte. */
+  let irpef=null;
+  const sez=t.match(/\bIRPEF\b([\s\S]*?)(?=PAT\s+INAIL|CONTRIBUTI\s+INPS|$)/i);
+  if(sez){
+    const tot=[...sez[1].matchAll(/TOTALE(\s+TRIBUTO\s+\d{4}\s+\d{4})?\s+(-?[\d.]+,\d{2})/gi)]
+      .filter(m=>!m[1]);
+    if(tot.length) irpef=euIt(tot[tot.length-1][2]);
+  }
+  if(irpef==null){                        // l'altro modo di stamparlo
+    let im=null,s=null;const ir=/Irpef:?\s*\d{4}\s+\d{4}\s+(-?[\d.]+,\d{2})/gi;
+    while(im=ir.exec(t)){s=(s||0)+euIt(im[1]);}
+    if(s!=null) irpef=Math.round(s*100)/100;
+  }
+
+  return {inps,inail,irpef,inailVoci:vociInail(t)};}
+
+/* La tabella INAIL del prospetto: una riga per voce di tariffa, con
+   l'imponibile e il premio. E' il posto dove il TASSO si vede per
+   davvero, perche' e' premio diviso imponibile, e si vede che non e' lo
+   stesso per tutti: chi fa le sanificazioni sta in una classe di rischio
+   diversa da chi sta in ufficio. Il prospetto la colonna "TASSO" la
+   stampa vuota, ma i due numeri per farlo ci sono. */
+function vociInail(t){
+  const sez=t.match(/PAT\s+INAIL([\s\S]*?)(?=CONTRIBUTI\s+INPS|TOTALE\s+DA\s+VERSARE|$)/i);
+  if(!sez) return null;
+  /* la riga dei titoli finisce con "PREMIO + ADD.": se non la si salta, il
+     nome della prima voce si porta dietro la coda dell'intestazione */
+  let corpo=sez[1];
+  const h=corpo.match(/PREMIO[^\d]{0,14}ADD\.?/i);
+  if(h) corpo=corpo.slice(h.index+h[0].length);
+  const out=[];
+  /* nome della voce · PAT · n.dip · quantita' · retribuzioni · imponibile · premio */
+  const re=/([A-Za-z][A-Za-z.'\s\-]{3,40}?)\s+(\d{6,10}\/\d{1,3})\s+(\d{1,3})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})\s+([\d.]+,\d{2})/g;
+  let m;
+  while(m=re.exec(corpo)){
+    const voce=m[1].trim(), imp=euIt(m[6]), premio=euIt(m[7]);
+    if(!imp) continue;
+    out.push({voce,pat:m[2],dip:+m[3],imponibile:imp,premio,
+              tasso:Math.round(premio/imp*1000*100)/100});
+  }
+  return out.length?out:null;}
+// classifica un codice tributo F24
+const IRAP_CODES=new Set(['3800','3812','3813']);          // saldo e due acconti
+const IRES_CODES=new Set(['2001','2002','2003']);          // acconti e saldo
+/* addizionali IRPEF: regionale in sezione Regioni, comunale fra i tributi
+   locali. Sono le uniche 38xx che vanno con le ritenute. */
+const ADDIZ_CODES=new Set(['3801','3802','3803','3804','3805',
+                           '3843','3844','3845','3846','3847','3848']);
+function f24cat(code){
+  /* 6001-6012 mensili · 6013 acconto · 6031-6035 trimestrali · 6099
+     annuale. Il 6013 mancava, e l'acconto di dicembre finiva ogni anno
+     fra gli "altri tributi": un buco nell'IVA, sempre a dicembre. */
+  if(/^60(0[1-9]|1[0-3]|3[0-5])$|^6099$/.test(code)) return 'IVA';
+  if(code==='DM10'||code==='C10'||code==='CXX'||code==='RC01'||/^C\d{2}$/.test(code)) return 'INPS';
+  if(IRAP_CODES.has(code)) return 'IRAP';
+  if(IRES_CODES.has(code)) return 'IRES';
+  if(ADDIZ_CODES.has(code)) return 'IRPEF';
+  // ritenute: 10xx, 16xx (trattamento integrativo), 17xx
+  if(/^10\d\d$/.test(code)||/^16\d\d$/.test(code)||/^17\d\d$/.test(code)||code==='6781') return 'IRPEF';
+  return 'ALTRI';  // IMU, sanzioni, interessi, tributi minori e codici ancora da riconoscere
+}
+/* IRES e IRAP restano dentro "altri" per il conto economico: e' li' che si
+   rilevano al pagamento della delega. Nella pagina Imposte e tasse hanno
+   pero' un gruppo loro, con il nome scritto. */
+function f24bucket(cat){
+  if(cat==='IRES'||cat==='IRAP') return 'ALTRI';
+  if(cat==='INAIL') return 'INAIL';   // gia' nella sua voce di costo
+  return cat;
+}
+// importo da una lista di token (colonna): "168,22" | "258 60" | "1.452 00" | "1452 00"
+function f24amount(tokens){
+  if(!tokens||!tokens.length) return null;
+  const j=tokens.join(' ');
+  let m=j.match(/(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}/); if(m) return euIt(m[0]);
+  m=j.match(/(\d{1,3}(?:\.\d{3})+|\d+)\s+(\d{2})\b/); if(m) return euIt(m[1])+(+m[2])/100;
+  return null;
+}
+// parser F24 basato sulle coordinate dei token (gestisce sia formato "virgola" sia "euro spazio cc",
+// sezioni Erario/INPS/Regioni/Locali e INAIL, colonne debito vs credito compensato)
+function parseF24Pages(pages){
+  let irpef=0,inps=0,iva=0,altri=0,inail=0,count=0,scad=null,mese=null,anno=null; const items=[];
+  pages.forEach(toks=>{
+    const full=toks.map(t=>t.t).join(' ');
+    if(!scad){const sc=full.match(/Scadenza\s+(\d{2})\/(\d{2})\/(\d{4})/i); if(sc) scad=sc[3]+'-'+sc[2]+'-'+sc[1];}
+    if(!scad){
+      /* estremi del versamento, in fondo: giorno mese anno a cifre staccate */
+      toks.forEach(function(t){
+        if(scad||t.y<0.85) return;
+        const d=t.t.replace(/\s+/g,'');
+        if(!/^\d+$/.test(d)) return;
+        if(d.length===8&&+d.slice(2,4)>=1&&+d.slice(2,4)<=12&&/^20\d\d$/.test(d.slice(4)))
+          scad=d.slice(4)+'-'+d.slice(2,4)+'-'+d.slice(0,2);
+        else if(d.length===6&&+d.slice(0,2)>=1&&+d.slice(0,2)<=12&&/^20\d\d$/.test(d.slice(2)))
+          /* solo mese e anno: la scadenza resta lunga sette caratteri, e
+             chi la usa sa che il giorno non lo conosciamo */
+          scad=d.slice(2)+'-'+d.slice(0,2);
+      });
+    }
+    // mese di competenza dalla rateazione (es. "1001 0006 2026" -> mese 06/2026)
+    if(!mese){const rf=full.match(/\b(?:10\d\d|17\d\d|60\d\d|16\d\d)\s+00(0[1-9]|1[0-2])\s+(20\d\d)/);
+      if(rf){mese=rf[1];anno=rf[2];}}
+    // raggruppa per riga (y arrotondato)
+    const rows={};
+    toks.forEach(t=>{const k=Math.round(t.y*1000); (rows[k]=rows[k]||[]).push(t);});
+    Object.values(rows).forEach(row=>{
+      row.sort((a,b)=>a.x-b.x);
+      let code=null;
+      for(const w of row){
+        if(w.x>=0.18&&w.x<=0.45&&/^\d{4}$/.test(w.t)){code=w.t;break;}
+        /* la causale INPS puo' stare dentro una cella incollata alle sue
+           vicine: "7601 DM10 7605278674" */
+        if(w.x<=0.30){ const mi=w.t.match(/(?:^|\s)(DM10|C10|CXX|RC01|CF|DPA)(?:\s|$)/);
+          if(mi){code=mi[1];break;} }
+      }
+      const isInail = !code
+        && row.some(w=>w.x>0.10&&w.x<0.30&&/(?:^|\s)\d{5}(?:\s|$)/.test(w.t))
+        && row.some(w=>w.x>0.35&&w.x<0.60&&/(?:^|\s)P(?:\s|$)/.test(w.t));
+      if(!code && !isInail) return;
+      const deb=row.filter(w=>w.x>=0.52&&w.x<=0.72).map(w=>w.t);
+      const cre=row.filter(w=>w.x>=0.72&&w.x<=0.95).map(w=>w.t);
+      const d=f24amount(deb), c=f24amount(cre);
+      if(d==null&&c==null) return;
+      const cat = isInail ? 'INAIL' : f24cat(code);
+      const b = f24bucket(cat);
+      const v=(d||0)-(c||0);
+      if(b==='IVA')iva+=v; else if(b==='INPS')inps+=v; else if(b==='IRPEF')irpef+=v;
+      else if(b==='INAIL')inail+=v; else altri+=v;
+      const cc = isInail?'INAIL':code;
+      items.push({code:cc,desc:F24CODES[cc]||(isInail?'INAIL – premio':(cat==='ALTRI'?('Altri '+cc):(cat+' '+cc))),amount:Math.round(Math.abs(v)*100)/100,credit:v<0,cat});
+      count++;
+    });
+  });
+  const r=v=>Math.round(v*100)/100;
+  const somma=r(irpef+inps+iva+altri+inail);
+  /* Il totale che la delega ha stampato in fondo. Serve a una domanda
+     che altrimenti non ha risposta: ho letto TUTTE le righe? Un F24 ha
+     sezioni diverse — erario, INPS, regioni, tributi locali, altri enti
+     — e ognuna ha le colonne a un'altezza sua. Se una sezione cade
+     fuori dalle bande in cui si cercano codice e importo, le sue righe
+     spariscono senza rumore: il totale dell'anno viene piu' basso del
+     vero e non si vede da nessuna parte. Confrontando quello che si e'
+     letto col saldo stampato, invece, si vede subito. */
+  const stampato=saldoStampato(pages);
+  // ym: il mese in cui la delega e' stata pagata; in mancanza, quello di competenza
+  const comp = (mese&&anno) ? anno+'-'+mese : null;
+  let ym = scad ? scad.slice(0,7) : comp;
+  /* comp e ym sono due cose diverse e servono a due domande diverse: quanto
+     e' uscito di cassa in un anno si conta sulla scadenza (ym), mentre per
+     confrontare una delega col prospetto contabile del consulente conta il
+     mese di competenza (comp) — l'F24 di ottobre paga i contributi di
+     settembre. Tenerli separati evita di sommare due volte un mese. */
+  return {items,irpef:r(irpef),inps:r(inps),iva:r(iva),altri:r(altri),inail:r(inail),
+          count,scad,ym,comp,somma,saldo:somma,
+          stampato, quadra: stampato==null ? null : Math.abs(stampato-somma)<0.02};
+}
+
+/* il saldo scritto in fondo alla delega: "SALDO FINALE", o come lo
+   chiama quella stampa. Si prende l'ultimo che si trova, perche' le
+   sezioni hanno i loro totali parziali e quello buono e' in fondo. */
+function saldoStampato(pages){
+  const ETI=/^(saldo\s*finale|totale\s*da\s*versare|saldo\s*\(?a-b\)?|importo\s*totale\s*versato|totale\s*versamento)/i;
+  let val=null;
+  pages.forEach(toks=>{
+    const rows={};
+    toks.forEach(t=>{const k=Math.round(t.y*1000); (rows[k]=rows[k]||[]).push(t);});
+    Object.keys(rows).map(Number).sort((a,b)=>a-b).forEach(k=>{
+      const row=rows[k].slice().sort((a,b)=>a.x-b.x);
+      /* l'etichetta puo' essere spezzata in piu' token: si guarda la
+         riga intera dall'inizio di ogni token in poi */
+      let c_e=false;
+      for(let i=0;i<row.length&&!c_e;i++){
+        const testo=row.slice(i).map(w=>w.t).join(' ').replace(/\s+/g,' ');
+        if(ETI.test(testo)) c_e=true;
+      }
+      if(!c_e) return;
+      const num=row.map(w=>f24amount([w.t])).filter(v=>v!=null);
+      if(num.length) val=num[num.length-1];
+    });
+  });
+  return val;
+}
+// legge un F24 PDF via pdf.js estraendo i token con coordinate normalizzate (x,y in frazione pagina)
+async function readF24(buf){
+  const pdf=await pdfjsLib.getDocument({data:buf}).promise;
+  const pages=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const pg=await pdf.getPage(p); const vp=pg.getViewport({scale:1});
+    const W=vp.width||595, H=vp.height||842;
+    const tc=await pg.getTextContent();
+    const toks=tc.items.filter(i=>i.str&&i.str.trim()).map(i=>({t:i.str.trim(),x:i.transform[4]/W,y:(H-i.transform[5])/H}));
+    pages.push(toks);
+  }
+  return parseF24Pages(pages);
+}
+// mantenuto per compatibilità: parser testuale (fallback), ora poco usato
+function parseF24(t){
+  const txt=' '+String(t).replace(/\s+/g,' ')+' ';
+  const CREDIT=new Set(['1627','1701','1704','6781']);
+  const items=[]; let m; const seen=new Set();
+  const reRow=/\b([0-9]{4}|DM10|C10|CXX|RC01)\s+(\d{4,6})\s+(\d{4})\s+(\d{1,3}(?:\.\d{3})*,\d{2})/g;
+  while(m=reRow.exec(txt)){const code=m[1],amount=euIt(m[4]);const key=code+'|'+m[2]+'|'+m[3]+'|'+m[4];
+    if(seen.has(key))continue;seen.add(key);const cat=f24cat(code);
+    items.push({code,desc:F24CODES[code]||(cat+' '+code),amount,credit:CREDIT.has(code),cat});}
+  let irpef=0,inps=0,iva=0,altri=0;
+  items.forEach(x=>{const v=x.credit?-x.amount:x.amount; const b=f24bucket(x.cat);
+    if(b==='IRPEF')irpef+=v; else if(b==='INPS')inps+=v; else if(b==='IVA')iva+=v; else altri+=v;});
+  const r=v=>Math.round(v*100)/100;
+  let scad=null; const sc=txt.match(/Scadenza\s+(\d{2})\/(\d{2})\/(\d{4})/i); if(sc)scad=sc[3]+'-'+sc[2]+'-'+sc[1];
+  const somma=r(irpef+inps+iva+altri);
+  return {items,irpef:r(irpef),inps:r(inps),iva:r(iva),altri:r(altri),count:items.length,scad,somma,saldo:somma};}
+
+/* ── di chi e' questo documento, e di quando ──────────────────────────
+   Un archivio di anni di deleghe si riempie solo se i documenti si
+   archiviano da se'. Il codice fiscale dice di quale azienda e' la
+   delega — undici cifre per la partita IVA, sedici per il codice
+   fiscale — e per il prospetto contabile, che non ha scadenze, il mese
+   si legge dall'intestazione. */
+const MESI_IT = ['gennaio','febbraio','marzo','aprile','maggio','giugno',
+                 'luglio','agosto','settembre','ottobre','novembre','dicembre'];
+function cfDaTesto(t){
+  const s = String(t || '');
+  /* con l'etichetta accanto: e' il caso sicuro */
+  let m = s.match(/codice\s+fiscale\D{0,24}([0-9]{11}|[A-Z]{6}\d{2}[A-Z]\d{2}[A-Z]\d{3}[A-Z])/i);
+  if (m) return m[1].toUpperCase();
+  m = s.match(/partita\s+iva\D{0,24}([0-9]{11})/i);
+  if (m) return m[1];
+  /* senza etichetta: undici cifre staccate, ma non una matricola INPS di
+     dieci ne' un numero piu' lungo che capita dentro un importo */
+  m = s.match(/(?:^|\s)(\d{11})(?:\s|$)/);
+  return m ? m[1] : null;
+}
+/* Di quale azienda e' il documento, dalla ragione sociale stampata in
+   testa. Il codice fiscale da solo non basta: la prima volta che se ne
+   vede uno nuovo non si sa di chi sia, e si finirebbe per mettere tutto
+   nell'azienda selezionata — che e' il modo di archiviare un anno di
+   deleghe di NSA sotto Sanitech. Il nome invece c'e' scritto. */
+function aziendaDaTesto(t){
+  const s = String(t || '');
+  if (/nuove\s+soluzioni\s+ambientali|\bN\.?S\.?A\.?\b/i.test(s)) return 'B';
+  if (/sanitech/i.test(s)) return 'A';
+  return null;
+}
+/* Che documento e' questo.
+
+   Prima si guarda come si intitola, perche' lo dice. Indovinarlo dalle
+   righe non funziona: un prospetto contabile ha una sezione IRPEF con
+   codici tributo veri — 1001, 3802, 3847 — e un lettore di F24 ci trova
+   dentro quello che cerca. E' andata cosi' col prospetto di ottobre di
+   Sanitech: letto come delega, senza scadenza, e rifiutato.
+   Solo se non c'e' nessun titolo riconoscibile si guarda il contenuto. */
+function tipoDaTesto(t){
+  const s = String(t || '');
+  if (/prospetto\s+contabil|stampa\s+contabil|riepilogo\s+contabil|prospetto\s+di\s+liquidazion/i.test(s))
+    return 'prosp';
+  if (/modello\s+f\s?24|delega\s+unificata|\bF24\b|deleghe\s+di\s+pagamento/i.test(s))
+    return 'f24';
+  return null;
+}
+function meseDaTesto(t){
+  const s = String(t || '');
+  let m = s.match(new RegExp('\\b(' + MESI_IT.join('|') + ')\\b[\\s,/-]*((?:19|20)\\d\\d)', 'i'));
+  if (m) return m[2] + '-' + String(MESI_IT.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0');
+  m = s.match(/\b(0[1-9]|1[0-2])\s*[\/.-]\s*((?:19|20)\d\d)\b/);
+  if (m) return m[2] + '-' + m[1];
+  m = s.match(/\b((?:19|20)\d\d)\s*[\/.-]\s*(0[1-9]|1[0-2])\b/);
+  if (m) return m[1] + '-' + m[2];
+  return null;
+}
+
+/* ── quello che le app usano ──────────────────────────────────────────── */
+window.FFL = {
+  versione: VERSIONE,
+  cfDaTesto, meseDaTesto, aziendaDaTesto, tipoDaTesto, MESI_IT,
+  euIt, pdfText,
+  F24CODES, IRPEF_CODES, INPS_CODES,
+  f24cat, f24bucket, f24amount,
+  parseF24Pages, readF24, parseF24, parseProspetto,
+  descF24: function(c){ return F24CODES[c] || null; },
+  /* le famiglie, nell'ordine in cui si guardano */
+  CAT: {
+    IRPEF:{ lb:"IRPEF e addizionali", d:"ritenute sui dipendenti e addizionali regionali e comunali" },
+    INPS: { lb:"INPS",                d:"contributi dei dipendenti e dei collaboratori" },
+    IVA:  { lb:"IVA",                 d:"versamenti periodici dell'imposta sul valore aggiunto" },
+    IRES: { lb:"IRES",                d:"imposta sul reddito della societa': acconti e saldo" },
+    IRAP: { lb:"IRAP",                d:"imposta regionale sulle attivita' produttive" },
+    INAIL:{ lb:"INAIL",               d:"premio assicurativo versato in autoliquidazione" },
+    ALTRI:{ lb:"Altri tributi",       d:"tributi locali, sanzioni, interessi e codici ancora senza nome" }
+  },
+  ORD: ["IRPEF", "INPS", "IVA", "IRES", "IRAP", "INAIL", "ALTRI"]
+};
+})();
+
+</script>
+
+<script>
+/* ═════════ ESTRATTI CONTO ═════════ */
+/* =========================================================================
+   IL LETTORE DEGLI ESTRATTI CONTO
+   Serve a una domanda sola: quella delega è stata pagata davvero? La
+   delega dice quanto era dovuto e quando scadeva; solo il conto dice se i
+   soldi sono usciti.
+
+   Un estratto conto in Excel non ha un formato: ogni banca mette le
+   colonne dove vuole, le chiama come vuole e ci infila sopra due o tre
+   righe di intestazione. Quindi non si contano le colonne — si leggono i
+   titoli, e quello che non si riconosce si dice, invece di tirare a
+   indovinare su quale colonna sia l'importo.
+
+   Le uscite sono negative. Dove la banca usa due colonne separate —
+   dare/avere, uscite/entrate — si sottrae la prima dalla seconda, perché
+   lì i numeri sono scritti tutti positivi e il segno sta nel titolo.
+   ========================================================================= */
+(function(){
+"use strict";
+
+/* i titoli che si incontrano, dal più preciso al più generico */
+const COL = {
+  data:   [/^data\s*(contabile|operazione|registrazione|mov)/i, /^data$/i, /^dt\b/i, /data/i],
+  valuta: [/valuta/i],
+  desc:   [/descrizion/i, /causale/i, /dettagli/i, /^operazione/i, /movimento/i, /note/i],
+  imp:    [/^importo/i, /importo\s*(in\s*)?euro/i, /^ammontare/i, /importo/i],
+  dare:   [/^dare/i, /uscit/i, /addebit/i, /pagament/i, /^debit/i],
+  avere:  [/^avere/i, /entrat/i, /accredit/i, /versament/i, /^credit/i]
+};
+
+function trovaCol(testa, liste){
+  for (const re of liste){
+    for (let i = 0; i < testa.length; i++)
+      if (re.test(String(testa[i] || "").trim())) return i;
+  }
+  return -1;
+}
+
+/* una data da una cella: Excel la dà come Date, come numero seriale o
+   come testo, e il testo in Italia è giorno/mese/anno */
+function data(v){
+  if (v == null || v === "") return null;
+  if (v instanceof Date && !isNaN(v))
+    return v.getFullYear() + "-" + String(v.getMonth() + 1).padStart(2, "0")
+         + "-" + String(v.getDate()).padStart(2, "0");
+  if (typeof v === "number" && v > 20000 && v < 60000){
+    const d = new Date(Date.UTC(1899, 11, 30) + v * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/);
+  if (m){
+    const a = m[3].length === 2 ? (+m[3] > 70 ? "19" : "20") + m[3] : m[3];
+    return a + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+  }
+  m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? m[0] : null;
+}
+
+/* un importo: numero così com'è, oppure testo all'italiana — 1.234,56 —
+   con l'eventuale segno meno anche scritto dopo, come fanno certe banche */
+function num(v){
+  if (v == null || v === "") return null;
+  if (typeof v === "number") return isFinite(v) ? v : null;
+  let s = String(v).trim().replace(/[€\s ]/g, "");
+  if (!s) return null;
+  let seg = 1;
+  if (/^\(.*\)$/.test(s)){ seg = -1; s = s.slice(1, -1); }
+  if (/-$/.test(s)){ seg = -1; s = s.slice(0, -1); }
+  if (/^-/.test(s)){ seg = -1; s = s.slice(1); }
+  s = s.replace(/\./g, "").replace(",", ".");
+  const n = parseFloat(s);
+  return isFinite(n) ? seg * n : null;
+}
+
+/* Il foglio buono è quello con più righe che hanno una data e un
+   importo: in un estratto conto scaricato ci sono spesso fogli di
+   contorno — l'intestazione del conto, un riepilogo, le condizioni. */
+function leggiFoglio(ws){
+  const A = XLSX.utils.sheet_to_json(ws, { header:1, defval:null, raw:true });
+  if (!A.length) return null;
+
+  let riga = -1, col = null;
+  for (let i = 0; i < Math.min(A.length, 40); i++){
+    const t = (A[i] || []).map(x => String(x == null ? "" : x));
+    const iData = trovaCol(t, COL.data) >= 0 ? trovaCol(t, COL.data) : trovaCol(t, COL.valuta);
+    const iImp  = trovaCol(t, COL.imp);
+    const iDare = trovaCol(t, COL.dare), iAvere = trovaCol(t, COL.avere);
+    if (iData >= 0 && (iImp >= 0 || iDare >= 0 || iAvere >= 0)){
+      riga = i;
+      col = { data:iData, desc:trovaCol(t, COL.desc), imp:iImp, dare:iDare, avere:iAvere,
+              titoli:t.filter(Boolean) };
+      break;
+    }
+  }
+  if (riga < 0) return null;
+
+  /* Sopra la tabella la banca scrive l'intestatario del conto: e' li'
+     che si legge di quale azienda e' l'estratto. Il nome del file non
+     basta — "banca_nsa_prova.xls" lo direbbe, "ListaMovimenti.xls" no. */
+  const testa = A.slice(0, riga + 1).flat()
+    .map(x => x == null ? "" : String(x)).join(" ").slice(0, 600);
+
+  const mov = [];
+  for (let i = riga + 1; i < A.length; i++){
+    const r = A[i]; if (!r) continue;
+    const d = data(r[col.data]);
+    if (!d) continue;
+    let imp = null;
+    if (col.imp >= 0) imp = num(r[col.imp]);
+    if (imp == null && (col.dare >= 0 || col.avere >= 0)){
+      const da = col.dare >= 0 ? num(r[col.dare]) : null;
+      const av = col.avere >= 0 ? num(r[col.avere]) : null;
+      if (da != null || av != null) imp = (av || 0) - Math.abs(da || 0);
+    }
+    if (imp == null || !imp) continue;
+    const desc = col.desc >= 0 ? String(r[col.desc] == null ? "" : r[col.desc]).trim()
+      : r.map(x => typeof x === "string" ? x : "").join(" ").trim();
+    mov.push({ data:d, desc:desc.replace(/\s+/g, " ").slice(0, 160),
+               importo:Math.round(imp * 100) / 100 });
+  }
+  if (!mov.length) return null;
+  mov.sort((a, b) => a.data.localeCompare(b.data));
+  return { mov, col, testa, da:mov[0].data, a:mov[mov.length - 1].data };
+}
+
+function leggi(buf){
+  const wb = XLSX.read(buf, { type:"array", cellDates:true });
+  let meglio = null;
+  wb.SheetNames.forEach(sn => {
+    const r = leggiFoglio(wb.Sheets[sn]);
+    if (r && (!meglio || r.mov.length > meglio.mov.length)){ r.foglio = sn; meglio = r; }
+  });
+  return meglio;
+}
+
+window.FFBANCA = { leggi, data, num };
+})();
+
+</script>
+
+<script>
+/* ═════════ APPUNTI SCRITTI A MANO ═════════ */
+/* ===========================================================================
+   APPUNTI — il confronto fatto a mano
+   ---------------------------------------------------------------------------
+   Omar tiene su un foglio il confronto fra le uscite della banca e gli F24:
+   una riga per pagamento, scritta come viene — "f24 412,30euro + 58,10 +
+   1.905,00euro 16 maggio 2025", "iva III trimestre codice 6033 3.280,45euro",
+   "F24 232euro 19 settembre (doppione?)".
+
+   Quel foglio è una fonte come le altre due — le deleghe lette e gli estratti
+   conto — e serve esattamente perché è fatto a mano: è l'unico posto dove un
+   pagamento esiste anche quando il PDF della delega non c'è più.
+
+   Due regole, che valgono per tutto il file:
+
+   1. Non si butta via niente e non si corregge niente. Di ogni importo si
+      tiene la riga originale, parola per parola. Quando il modo di scrivere
+      è ambiguo — "130.39", "1.96" — l'importo si legge lo stesso ma si
+      marca incerto, e l'app lo fa vedere: meglio una domanda che un numero
+      inventato.
+
+   2. Un appunto non è una prova di pagamento e la sua assenza non è una
+      prova di mancato pagamento. Confrontando con le deleghe si ottengono
+      tre elenchi — corrisponde, solo qui, solo là — e nessuno dei tre è una
+      condanna: sono i posti dove guardare.
+   =========================================================================== */
+(function(){
+"use strict";
+
+const MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno",
+              "luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const RE_MESE = new RegExp("\\b(" + MESI.join("|") + ")\\b", "i");
+
+/* le famiglie, le stesse di f24cat più quelle che un F24 non ha */
+const FAM = {
+  IVA:"IVA", IRPEF:"IRPEF", INPS:"INPS", INAIL:"INAIL", IRES:"IRES",
+  IRAP:"IRAP", ALTRI:"Altri tributi", BANCA:"Spese di banca", BOH:"Da capire"
+};
+
+/* ── numeri scritti a mano ───────────────────────────────────────────────
+   "879,75euro" · "1.905,00" · "2.431,08" · "309.87" · "2.606" · "232"
+   Il punto è il guaio: "2.606" sono duemilaseicento, "309.87" sono
+   trecentonove e ottantasette. Si distingue da quante cifre seguono il
+   punto — tre vuol dire migliaia — e dove resta il dubbio l'importo esce
+   marcato incerto invece che aggiustato di nascosto. */
+function numIt(tok){
+  let t = String(tok).trim().replace(/(euro|eur|€|b)$/i, "").trim();
+  if (!/^[\d.,]+$/.test(t)) return null;
+  const virgola = t.indexOf(",") >= 0;
+  if (virgola){
+    const v = parseFloat(t.replace(/\./g, "").replace(",", "."));
+    return isFinite(v) ? { v, incerto:false } : null;
+  }
+  const p = t.split(".");
+  if (p.length === 1){
+    const v = parseInt(t, 10);
+    return isFinite(v) ? { v, incerto:false, intero:true } : null;
+  }
+  const coda = p[p.length - 1];
+  if (coda.length === 3){                       /* 2.606 → duemilaseicento */
+    const v = parseFloat(p.join(""));
+    return isFinite(v) ? { v, incerto:p.length > 2 ? false : false, intero:true } : null;
+  }
+  /* 309.87 → il punto sta per la virgola, ma lo diciamo */
+  const v = parseFloat(p.slice(0, -1).join("") + "." + coda);
+  return isFinite(v) ? { v, incerto:true } : null;
+}
+
+/* ── la data ─────────────────────────────────────────────────────────────
+   "16 gennaio" · "17 marzo 2025" · "e31 marzo 2025" · "1dicembre"
+   L'anno, quando manca, è quello del titolo della sezione. */
+function dataDi(riga, anno){
+  const re = new RegExp("(\\d{1,2})\\s*(" + MESI.join("|") + ")\\s*(20\\d\\d)?", "i");
+  const m = riga.match(re);
+  if (!m) return { iso:null, tolto:riga };
+  const g = +m[1], mm = MESI.indexOf(m[2].toLowerCase()) + 1;
+  const a = m[3] ? +m[3] : anno;
+  if (!a || g < 1 || g > 31) return { iso:null, tolto:riga.replace(m[0], " ") };
+  const iso = a + "-" + String(mm).padStart(2, "0") + "-" + String(g).padStart(2, "0");
+  return { iso, ym:a + "-" + String(mm).padStart(2, "0"), tolto:riga.replace(m[0], " ") };
+}
+
+/* ── gli importi di una riga ─────────────────────────────────────────────
+   Si scansiona dopo aver tolto la data, altrimenti il giorno "16" di
+   "16 maggio" diventa sedici euro. Un intero nudo vale come importo solo
+   se ha "euro" attaccato, o se sta in una catena con dei "+", o se la
+   riga non ha nient'altro: in tutti questi casi resta marcato incerto,
+   perché un intero nudo in un foglio di appunti può essere tutto. */
+function importiDi(testo){ return scorri(testo).importi; }
+
+/* La riga si legge una volta sola, token per token, e ogni token esce di
+   lì con un ruolo: codice tributo, importo o parola. Leggendo codici e
+   importi con due passate separate succedeva il guaio ovvio — "1098,34"
+   conteneva "1098" e diventava un codice tributo, "codice 6099" diventava
+   un pagamento da 6.099 euro. Lo stesso numero non può avere due mestieri. */
+function scorri(testo){
+  const tok = testo.replace(/\+/g, " + ").replace(/\s+/g, " ").trim().split(" ");
+  /* un codice tributo nudo si riconosce perché nella riga c'è anche un
+     importo scritto come si scrive un importo, con i centesimi */
+  const c_e_un_vero_importo = /\d[.,]\d{1,2}(?!\d)/.test(testo);
+  const importi = [], parole = [];
+  let codice = null;
+  tok.forEach((raw, i) => {
+    if (raw === "+" || raw === "e"){ return; }
+    /* "147euro" e "76 euro" sono la stessa cosa scritta in due modi */
+    const euro = /(euro|eur|€)$/i.test(raw) || /^(euro|eur|€)$/i.test(tok[i + 1] || "");
+    const nudo = raw.replace(/[.,;:]$/, "");
+    const prima = (tok[i - 1] || "").toLowerCase();
+
+    if (/^[aA]\d{3}$/.test(nudo)){ codice = codice || nudo.toUpperCase(); return; }
+    if (/^\d{4}$/.test(nudo) && !euro){
+      if (/^(19|20)\d\d$/.test(nudo)) return;                       /* un anno */
+      if (RE_MESE.test(tok[i + 1] || "")) return;                   /* un giorno */
+      if (prima === "codice" || (c_e_un_vero_importo && CODICE.test(nudo))){
+        codice = codice || nudo; return;
+      }
+    }
+    const n = numIt(raw);
+    if (!n){ parole.push(raw); return; }
+    if (/^(19|20)\d\d$/.test(nudo) && !euro) return;
+    if (RE_MESE.test(tok[i + 1] || "")) return;
+    const catena = (tok[i - 1] === "+") || (tok[i + 1] === "+");
+    if (n.intero && !euro && !catena && n.v < 100) return;
+    importi.push({ v:n.v, incerto:n.incerto || (n.intero && !euro), testo:raw });
+  });
+  return { importi, codice, desc:parole.join(" ").replace(/\s+/g, " ").trim() };
+}
+/* le famiglie di codici che compaiono in questi appunti: erario, IVA,
+   regioni, INPS, concordato, sanzioni, atti privati */
+const CODICE = /^(1\d{3}|2\d{3}|3[78]\d{2}|40\d{2}|6[01]\d{2}|70\d{2}|89\d{2})$/;
+
+/* ── di che imposta si tratta ────────────────────────────────────────────
+   Dalla descrizione, non dall'importo. Dove l'appunto dice solo "f24" la
+   famiglia resta ignota, ed è giusto così: la dirà la delega quando la si
+   trova, e finché non si trova è proprio quello che si vuole sapere. */
+const SEGNI = [
+  [/\binail\b/i,                                   "INAIL"],
+  [/\bir(es|pef)\b|ritenut|tratt\w*\s*integrativ/i,"IRPEF"],
+  [/\birap\b/i,                                    "IRAP"],
+  [/\binps\b|contribut/i,                          "INPS"],
+  [/\biva\b|\b60\d\d\b/i,                          "IVA"],
+  [/bollo|interess|spese bancarie|commission|canone|affitto|carta di debito/i, "BANCA"],
+  [/concordato|\b4075\b|vidimazion|\b7085\b|sanzion|\b8911\b|atti privati|camerale|royalt|aidpi|\b770\b/i, "ALTRI"]
+];
+function famDi(testo){
+  for (const [re, f] of SEGNI) if (re.test(testo)) return f;
+  return "BOH";
+}
+/* ires e irap vanno guardate prima di irpef, che le contiene come lettere */
+function famRiga(testo){
+  if (/\bires\b/i.test(testo)) return "IRES";
+  if (/\birap\b/i.test(testo)) return "IRAP";
+  return famDi(testo);
+}
+
+/* ── lo scadenziario ─────────────────────────────────────────────────────
+   Le righe in cima al foglio non sono pagamenti: sono il metro. Dicono
+   cosa deve esserci in un anno, e sono la ragione per cui una casella
+   vuota si può finalmente giudicare invece che solo guardare. */
+function scadenzaDi(riga){
+  const mesi = [];
+  /* senza \b davanti: negli appunti c'è anche "30giugno" */
+  const re = new RegExp("(" + MESI.join("|") + ")", "gi");
+  let m; while ((m = re.exec(riga))) mesi.push(MESI.indexOf(m[1].toLowerCase()) + 1);
+  const ogni = /ogni mese|di ogni mese|mese successivo/i.test(riga);
+  const nome = riga.replace(/\(.*?\)/g, "").trim();
+  /* "ires e irap", "inps e ritenute irpef": una riga sola, due famiglie */
+  const fams = ["IVA","IRPEF","INPS","INAIL","IRES","IRAP"]
+    .filter(f => new RegExp("\\b" + f + "\\b", "i").test(riga));
+  if (/ritenut|tratt\w*\s*integrativ/i.test(riga) && fams.indexOf("IRPEF") < 0) fams.push("IRPEF");
+  return { nome, testo:riga.trim(), fam:famRiga(riga), fams:fams.length ? fams : [famRiga(riga)],
+           mesi:ogni ? [1,2,3,4,5,6,7,8,9,10,11,12] : [...new Set(mesi)].sort((a,b)=>a-b),
+           ogni, dubbio:/\?|verificare|da verificare/i.test(riga) };
+}
+
+/* ── il foglio intero ─────────────────────────────────────────────────── */
+const RE_SEZ = /^\s*(nsa|sanitech|soc\.?\s*coop|bs\s*project)[^\d]{0,12}(20\d\d)\s*$/i;
+const RE_FLUSSO = /^\s*flusso abituale/i;
+const RE_SCAD = /^\s*scadenziario/i;
+
+function azDa(s){ return /nsa/i.test(s) ? "B" : "A"; }
+
+function leggi(testo){
+  const righe = String(testo).replace(/\r/g, "").split("\n");
+  const out = { scadenze:[], voci:[], flussi:[], saltate:[] };
+  let modo = "", az = "", anno = 0;
+
+  righe.forEach((r0, n) => {
+    const r = r0.trim();
+    if (!r) return;
+    if (RE_SCAD.test(r)){ modo = "scad"; return; }
+    if (RE_FLUSSO.test(r)){ modo = "flusso"; az = azDa(r); return; }
+    const s = r.match(RE_SEZ);
+    if (s){ modo = "voci"; az = azDa(s[1]); anno = +s[2]; return; }
+
+    if (modo === "scad"){ out.scadenze.push(scadenzaDi(r)); return; }
+    if (modo === "flusso"){
+      const imp = importiDi(r);
+      out.flussi.push({ az, testo:r, importo:imp.length ? imp[0].v : null,
+                        incerto:imp.length ? imp[0].incerto : true });
+      return;
+    }
+    if (modo !== "voci"){ out.saltate.push({ n:n + 1, testo:r }); return; }
+
+    /* una riga di pagamento: nota fra parentesi, data, importi, codice */
+    const nota = (r.match(/\(([^)]*)\)/g) || []).map(x => x.slice(1, -1)).join(" · ");
+    const senzaNota = r.replace(/\([^)]*\)/g, " ");
+    const segnata = /\bX\s*$/.test(senzaNota.trim());
+    const pulita = senzaNota.replace(/\bX\s*$/, " ");
+    const d = dataDi(pulita, anno);
+    const letta = scorri(d.tolto);
+    const imp = letta.importi, codice = letta.codice;
+    const desc = letta.desc.replace(/\b(euro|eur)\b/gi, "").replace(/\s+/g, " ").trim();
+
+    if (!imp.length){ out.saltate.push({ n:n + 1, testo:r, perche:"nessun importo" }); return; }
+    imp.forEach((i, k) => out.voci.push({
+      id:"a" + (n + 1) + "-" + k,
+      riga:n + 1, az, anno, data:d.iso, ym:d.ym || null,
+      importo:i.v, incerto:i.incerto, codice,
+      /* la data dice un anno e il titolo della sezione ne dice un altro:
+         capita scrivendo a gennaio la riga di dicembre, o per un refuso.
+         Non si corregge: si segna, e lo si fa vedere */
+      annoStrano:d.iso && anno && +d.iso.slice(0, 4) !== anno ? anno : null,
+      fam:famRiga(r), desc, nota, segnata,
+      quanti:imp.length, testo:r
+    }));
+  });
+
+  out.aziende = [...new Set(out.voci.map(v => v.az))];
+  out.anni = [...new Set(out.voci.map(v => v.anno))].sort();
+  return out;
+}
+
+window.FFAPP = { leggi, importiDi, numIt, dataDi, famRiga, scadenzaDi, FAM, MESI };
+})();
+
+</script>
+
+<script>
+/* ═════════════════════ FLUENTIMPOSTE ═════════════════════ */
+/* =========================================================================
+   FLUENTIMPOSTE
+   Un'app sola per una domanda sola: quante imposte hanno pagato le due
+   aziende, anno per anno. Si caricano gli F24 e i prospetti contabili di
+   quanti anni si vuole, tutti insieme, e il resto lo fa lei.
+
+   Perché è un'app a parte e non una pagina di FluentFinance: là un F24 si
+   può caricare solo dentro un mese che esista già nell'archivio di
+   Produzione, e per rileggere cinque anni di deleghe bisognerebbe prima
+   creare sessanta mesi. Qui l'archivio è fatto dai documenti: ogni delega
+   dice da sé la sua scadenza, il suo mese di competenza e il codice
+   fiscale di chi l'ha pagata, quindi si trascina tutto in una volta e si
+   sistema da sola. Il lettore è lo stesso — sta in lettori.js — così su
+   uno stesso PDF le due app non possono dire due cose diverse.
+
+   Niente esce dal browser: dei PDF si tiene quello che c'è scritto
+   dentro, non i file.
+   ========================================================================= */
+(function(){
+"use strict";
+
+const L = window.FFL;
+const $ = s => document.querySelector(s);
+const AZ = { A:"Sanitech", B:"NSA" };
+const LS = "FF_IMPOSTE";
+
+/* ── l'archivio ─────────────────────────────────────────────────────────
+   docs: un documento per chiave, e la chiave è il contenuto — tipo,
+   azienda, mese e totale. Ricaricando lo stesso file non si sdoppia:
+   caricando anni di deleghe a mano succede, e un doppione vorrebbe dire
+   un anno con le imposte contate due volte.
+   cf: codice fiscale → azienda, imparato al primo documento.
+   nomi: i codici tributo battezzati a mano, come in FluentFinance.      */
+function vuoto(){ return { v:1, sw:"", vista:"anni", anno:0, cf:{}, nomi:{}, docs:{},
+                           banca:{}, note:null }; }
+let S = vuoto();
+
+function carica(){
+  try{ const t = localStorage.getItem(LS); if (t) S = Object.assign(vuoto(), JSON.parse(t)); }
+  catch(e){ /* archivio illeggibile: si riparte da vuoto, senza perdere la pagina */ }
+}
+function salva(){
+  try{ localStorage.setItem(LS, JSON.stringify(S)); }
+  catch(e){ toast("Il browser non accetta altri dati: togli qualche anno vecchio"); }
+}
+
+/* ── numeri e date, scritti come in tutte le app di casa ─────────────── */
+const r2 = n => Math.round((+n || 0) * 100) / 100;
+const eur = n => (+n || 0).toLocaleString("it-IT",
+  { useGrouping:"always", minimumFractionDigits:2, maximumFractionDigits:2 }) + " €";
+const eur0 = n => Math.round(+n || 0).toLocaleString("it-IT", { useGrouping:"always" }) + " €";
+const cell = n => n ? eur(n) : '<span class="zero">—</span>';
+const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g,
+  c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const meseIt = ym => {
+  if (!ym) return "senza mese";
+  const m = +String(ym).slice(5, 7);
+  return (L.MESI_IT[m - 1] || "?") + " " + String(ym).slice(0, 4);
+};
+const giorno = d => d && d.length >= 10
+  ? d.slice(8, 10) + "/" + d.slice(5, 7) + "/" + d.slice(0, 4) : (d || "");
+
+function toast(t){
+  const el = $("#imToast"); if (!el) return;
+  el.textContent = t; el.classList.add("on");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove("on"), 4200);
+}
+
+/* ── i documenti, filtrati dallo switch in alto ──────────────────────── */
+function docs(){
+  const sw = S.sw;
+  return Object.values(S.docs)
+    .filter(d => !sw || d.az === sw)
+    .sort((a, b) => String(b.ym || "").localeCompare(String(a.ym || "")));
+}
+const f24 = () => docs().filter(d => d.tipo === "f24");
+const prosp = () => docs().filter(d => d.tipo === "prosp");
+
+/* ── gli estratti conto ──────────────────────────────────────────────
+   Tenuti a parte dai documenti fiscali perché rispondono a un'altra
+   domanda: non quanto era dovuto, ma se è uscito. */
+const estratti = () => Object.values(S.banca || {})
+  .filter(b => !S.sw || b.az === S.sw)
+  .sort((a, b) => String(a.da).localeCompare(String(b.da)));
+function movimenti(){
+  const out = [];
+  estratti().forEach(b => (b.mov || []).forEach(m =>
+    out.push({ data:m.data, desc:m.desc, importo:m.importo, az:b.az, file:b.nome })));
+  return out.sort((a, b) => a.data.localeCompare(b.data));
+}
+/* una data è coperta se cade dentro il periodo di un estratto conto
+   caricato: senza questa distinzione «non trovo l'uscita» e «non ho
+   l'estratto conto di quel mese» sembrerebbero la stessa cosa, e la
+   seconda verrebbe letta come un tributo non pagato */
+function coperta(d, az){
+  return estratti().some(b => (!az || b.az === az) && d >= b.da && d <= b.a);
+}
+const giorni = (a, b) =>
+  Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000);
+
+/* la famiglia di una riga: prima il nome che le hai dato tu, poi quello
+   che sa il lettore, e solo per ultimo quella scritta nell'archivio —
+   così battezzare un codice rimette a posto anche gli anni già caricati */
+function catDi(it){
+  const u = S.nomi[it.code];
+  if (u && u.cat && L.CAT[u.cat]) return u.cat;
+  if (it.code === "INAIL") return "INAIL";
+  if (/^[A-Z0-9]{3,5}$/.test(it.code || "")) return L.f24cat(it.code);
+  return L.CAT[it.cat] ? it.cat : "ALTRI";
+}
+function descDi(it){
+  const u = S.nomi[it.code];
+  if (u && u.nome) return u.nome;
+  return L.descF24(it.code) || it.desc || it.code;
+}
+const ignoto = it => !S.nomi[it.code] && !L.descF24(it.code);
+
+/* un credito compensato sottrae: è quello che NON è uscito di cassa */
+const val = it => (it.credit ? -1 : 1) * (+it.amount || 0);
+
+function perFamiglia(lista){
+  const o = {}; L.ORD.forEach(c => o[c] = 0);
+  lista.forEach(d => (d.items || []).forEach(it => { o[catDi(it)] += val(it); }));
+  L.ORD.forEach(c => o[c] = r2(o[c]));
+  o.tot = r2(L.ORD.reduce((s, c) => s + o[c], 0));
+  return o;
+}
+
+/* Il mese di competenza di una delega: quello scritto nella rateazione e,
+   se la delega non lo scrive, il mese prima della scadenza — è la regola
+   del 16, i contributi di settembre si pagano il 16 ottobre. Serve solo a
+   confrontare le deleghe col prospetto contabile: per contare quanto è
+   uscito in un anno vale la scadenza, non la competenza. */
+function compDi(d){
+  if (d.comp) return d.comp;
+  if (!d.ym) return null;
+  const a = +d.ym.slice(0, 4), m = +d.ym.slice(5, 7) - 1;
+  const q = m === 0 ? { a:a - 1, m:12 } : { a, m };
+  return q.a + "-" + String(q.m).padStart(2, "0");
+}
+
+const anni = () => [...new Set(f24().concat(prosp())
+  .map(d => String(d.ym || "").slice(0, 4)).filter(Boolean))].sort();
+
+/* ═══════════════════════ caricamento ═══════════════════════ */
+
+/* Di quale azienda è un documento, in tre passi:
+
+   1. il codice fiscale, se è già stato visto — è il legame che l'app ha
+      imparato, e che una correzione a mano aggiorna;
+   2. la ragione sociale stampata in testa al documento. Serve per il
+      PRIMO documento di un'azienda, quando il suo codice fiscale è
+      ancora sconosciuto: senza questo passo, trascinando insieme le
+      deleghe delle due aziende finirebbero tutte in quella selezionata;
+   3. la scelta fatta nel riquadro, che è l'ultima parola solo quando il
+      documento non dice niente di sé.
+
+   Nei casi 2 e 3 il codice fiscale si lega all'azienda, così i documenti
+   che arrivano dopo non hanno bisogno di indovinare niente. */
+function aziendaDi(cf, testo, scelta){
+  if (cf && S.cf[cf]) return { az:S.cf[cf], dal:"codice fiscale" };
+  const dal_nome = L.aziendaDaTesto(testo);
+  const az = dal_nome || scelta;
+  if (cf) S.cf[cf] = az;
+  return { az, dal:dal_nome ? "ragione sociale" : "scelta" };
+}
+
+function chiave(d){
+  return [d.tipo, d.az, d.ym || "?", r2(d.tot), d.n || 0].join("|");
+}
+
+/* ── l'estratto conto della banca ─────────────────────────────────── */
+async function leggiEstratto(file, scelta){
+  const buf = await file.arrayBuffer();
+  const r = window.FFBANCA.leggi(buf);
+  if (!r) return { ko:"non ci trovo le colonne di un estratto conto (data e importo)",
+                   nome:file.name };
+  /* di chi è il conto: se il foglio non lo dice, vale la scelta fatta
+     nel riquadro. Un estratto conto non ha la ragione sociale in testa
+     come un F24, quindi qui si chiede davvero. */
+  const testa = (r.testa || "") + " " + file.name;
+  const az = L.aziendaDaTesto(testa) || scelta;
+  return { banca:{ az, nome:file.name, letto:Date.now(), foglio:r.foglio,
+                   da:r.da, a:r.a, mov:r.mov, n:r.mov.length } };
+}
+
+/* ── gli appunti scritti a mano ──────────────────────────────────────────
+   La terza fonte. Le deleghe dicono cosa si doveva pagare, gli estratti
+   conto cosa è uscito dal conto, gli appunti cosa Omar ha visto coi suoi
+   occhi — e sono l'unica fonte in cui un pagamento esiste anche quando il
+   PDF della delega non c'è. Si sostituiscono per intero ogni volta: il
+   foglio è uno, e la versione buona è l'ultima. */
+async function leggiAppunti(file){
+  const A = window.FFAPP;
+  if (!A) return { ko:"il lettore degli appunti non è caricato", nome:file.name };
+  const testo = await file.text();
+  const r = A.leggi(testo);
+  if (!r.voci.length)
+    return { ko:"non ci si riconosce nessun pagamento: servono le righe sotto un titolo " +
+                "come «NSA srl 2025»", nome:file.name };
+  return { note:Object.assign({ nome:file.name, letto:Date.now() }, r) };
+}
+
+async function leggiUno(file, scelta){
+  if (/\.(txt|md)$/i.test(file.name)) return leggiAppunti(file);
+  if (/\.(xlsx?|csv)$/i.test(file.name)) return leggiEstratto(file, scelta);
+  const buf = await file.arrayBuffer();
+  const testo = await L.pdfText(buf.slice(0));
+  const cf = L.cfDaTesto(testo);
+
+  /* Che documento sia lo dice il titolo, e solo se non c'è titolo si
+     guarda il contenuto: un prospetto contabile ha una sezione IRPEF con
+     codici tributo veri, e provando prima l'F24 ci si trovava dentro
+     quello che si cercava — un prospetto letto come delega, senza
+     scadenza, e rifiutato. */
+  const tipo = L.tipoDaTesto(testo);
+
+  let f = null;
+  if (tipo !== "prosp"){
+    try { f = await L.readF24(buf.slice(0)); } catch(e){ f = null; }
+  }
+  if (tipo !== "prosp" && f && f.items && f.items.length){
+    const a = aziendaDi(cf, testo, scelta);
+    const d = { tipo:"f24", az:a.az, dal:a.dal, cf, nome:file.name,
+                letto:Date.now(), scad:f.scad || null, ym:f.ym || null,
+                comp:f.comp || null, items:f.items, n:f.items.length,
+                tot:r2(f.somma),
+                /* il totale stampato sulla delega: se non torna con la
+                   somma delle righe lette, qualcosa è sfuggito */
+                stampato:f.stampato == null ? null : r2(f.stampato),
+                quadra:f.quadra };
+    if (!d.ym) return { ko:"non si legge né la scadenza né il mese", nome:file.name };
+    return { doc:d };
+  }
+
+  if (tipo === "f24")
+    return { ko:"si intitola F24 ma non se ne leggono le righe dei tributi", nome:file.name };
+
+  /* poi il prospetto contabile: lì i numeri che contano sono tre */
+  const p = L.parseProspetto(testo);
+  if (p && (p.inps != null || p.inail != null || p.irpef != null)){
+    const a = aziendaDi(cf, testo, scelta);
+    const ym = L.meseDaTesto(testo);
+    const d = { tipo:"prosp", az:a.az, dal:a.dal, cf, nome:file.name,
+                letto:Date.now(), ym, comp:ym, pros:p, items:[], n:0,
+                tot:r2((p.inps || 0) + (p.inail || 0) + (p.irpef || 0)) };
+    if (!ym) return { doc:d, avviso:"il mese non c'è scritto: scegliglielo nei documenti" };
+    return { doc:d };
+  }
+
+  return { ko:"non sembra né un F24 né un prospetto contabile", nome:file.name };
+}
+
+async function caricaFiles(lista){
+  const drop = $("#imDrop"), scelta = ($("#imDest") || {}).value || "A";
+  if (drop) drop.classList.add("busy");
+  const esiti = [];
+  for (const file of Array.from(lista)){
+    let r;
+    try { r = await leggiUno(file, scelta); }
+    catch(e){ r = { ko:(e && e.message) || "errore di lettura", nome:file.name }; }
+    if (r.ko){ esiti.push({ ko:true, nome:r.nome || file.name, perche:r.ko }); continue; }
+    if (r.note){
+      S.note = r.note;
+      esiti.push({ nome:file.name, tipo:"note", n:r.note.voci.length,
+                   anni:r.note.anni, az:null });
+      continue;
+    }
+    if (r.banca){
+      const b = r.banca;
+      const k = ["banca", b.az, b.da, b.a, b.n].join("|");
+      const c_era = !!S.banca[k];
+      S.banca[k] = Object.assign({ k }, b);
+      esiti.push({ nome:file.name, tipo:"banca", az:b.az, ym:b.da, tot:null,
+                   n:b.n, da:b.da, a:b.a, gia:c_era });
+      continue;
+    }
+    const d = r.doc;
+    const k = chiave(d);
+    const c_era = !!S.docs[k];
+    S.docs[k] = Object.assign({ k }, d);
+    esiti.push({ nome:file.name, tipo:d.tipo, az:d.az, ym:d.ym, tot:d.tot,
+                 n:d.n, dal:d.dal, gia:c_era, avviso:r.avviso });
+  }
+  salva();
+  if (drop) drop.classList.remove("busy");
+  mostraEsiti(esiti);
+  disegna();
+  const ok = esiti.filter(e => !e.ko).length;
+  if (ok) toast(ok === 1 ? "Un documento letto e archiviato"
+                         : ok + " documenti letti e archiviati");
+}
+
+let ultimiEsiti = [];
+function mostraEsiti(e){ ultimiEsiti = e; renderCarica(); }
+
+/* ═══════════════════════ il riquadro di caricamento ═══════════════════════ */
+
+function renderCarica(){
+  const n = Object.keys(S.docs).length;
+  /* Caricando un anno di deleghe l'elenco diventa lungo quanto la pagina
+     e spinge giù le tabelle, che sono il motivo per cui si è qui. Quindi
+     una riga di riepilogo sopra, e il dettaglio in un riquadro che
+     scorre — con i file non letti sempre in cima, perché quelli vanno
+     guardati. */
+  const ko = ultimiEsiti.filter(e => e.ko);
+  const fatti = ultimiEsiti.filter(e => !e.ko);
+  const conta = {};
+  fatti.forEach(e => conta[e.az] = (conta[e.az] || 0) + 1);
+  const as = [...new Set(fatti.map(e => String(e.ym || "").slice(0, 4)).filter(Boolean))].sort();
+  const riepilogo = !ultimiEsiti.length ? "" : `<p class="im-sommario">${
+    fatti.length ? `<b>${fatti.length}</b> ${fatti.length === 1 ? "documento letto" : "documenti letti"}${
+      Object.keys(conta).length ? " · " + Object.keys(conta).sort()
+        .map(a => AZ[a] + " " + conta[a]).join(" · ") : ""}${
+      as.length ? " · " + (as.length === 1 ? as[0] : as[0] + "–" + as[as.length - 1]) : ""}` : ""}${
+    ko.length ? `<span class="ko"> · <b>${ko.length}</b> non ${ko.length === 1 ? "letto" : "letti"}</span>` : ""}</p>`;
+
+  const ordinati = ko.concat(fatti);
+  const esiti = !ultimiEsiti.length ? "" : riepilogo + `<ul class="im-esito${
+    ordinati.length > 7 ? " lunga" : ""}">${
+    ordinati.map(e => e.ko
+      ? `<li class="ko">${esc(e.nome)} — ${esc(e.perche)}</li>`
+      : e.tipo === "note"
+      ? `<li><span class="ok">✓</span> ${esc(e.nome)} ·
+          <span class="im-pill not">appunti</span>
+          <b>${e.n} pagamenti annotati</b>${e.anni && e.anni.length
+            ? " · " + e.anni[0] + (e.anni.length > 1 ? "–" + e.anni[e.anni.length - 1] : "") : ""}
+          <span class="mu"> · guardali in «Appunti a mano»</span></li>`
+      : e.tipo === "banca"
+      ? `<li><span class="ok">✓</span> ${esc(e.nome)} ·
+          <span class="im-pill ban">estratto conto</span>
+          ${AZ[e.az]} · dal ${giorno(e.da)} al ${giorno(e.a)} · <b>${e.n} movimenti</b>
+          <span class="mu">${e.gia ? " · c'era già, aggiornato" : ""}</span></li>`
+      : `<li><span class="ok">✓</span> ${esc(e.nome)} ·
+          <span class="im-pill ${e.tipo === "f24" ? "f24" : "pro"}">${
+            e.tipo === "f24" ? "F24" : "prospetto"}</span>
+          ${AZ[e.az]} · ${meseIt(e.ym)} · <b>${eur(e.tot)}</b>${
+            e.tipo === "f24" ? " · " + e.n + " righe" : ""}
+          <span class="mu">${e.gia ? " · c'era già, aggiornato" : ""}${
+            e.dal === "codice fiscale" ? " · azienda dal codice fiscale"
+              : e.dal === "ragione sociale" ? " · azienda dalla ragione sociale" : ""}${
+            e.avviso ? " · " + esc(e.avviso) : ""}</span></li>`).join("")}</ul>`;
+
+  $("#imCarica").innerHTML = `
+    <h2 class="im-h">Carica F24 e prospetti contabili</h2>
+    <p class="im-d">Trascinali tutti insieme, di quanti anni vuoi e di tutte e due le
+      aziende: ogni delega dice da sé la sua scadenza, il mese di competenza e di chi è —
+      dalla ragione sociale stampata in testa e dal codice fiscale. Non serve dire a quale
+      mese o a quale azienda appartiene. Gli <b>estratti conto in Excel</b> vanno qui dentro
+      insieme agli altri: servono a vedere se una delega è stata pagata davvero. E se tieni un
+      <b>foglio di appunti</b> con il confronto fatto a mano, trascina anche quello (.txt):
+      diventa la terza fonte.</p>
+    <div class="im-dest">
+      <label>Se un documento non dice di chi è, mettilo in:
+        <select id="imDest">
+          <option value="A"${S.sw === "B" ? "" : " selected"}>Sanitech</option>
+          <option value="B"${S.sw === "B" ? " selected" : ""}>NSA</option>
+        </select>
+      </label>
+      <span class="mu">${n ? n + (n === 1 ? " documento in archivio" : " documenti in archivio") : "archivio vuoto"}${
+        L.versione ? ' · lettore del ' + L.versione.split("-").reverse().join("/") : ""}</span>
+    </div>
+    <div class="im-drop" id="imDrop">
+      <input type="file" id="imFile" accept=".pdf,.xls,.xlsx,.csv,.txt,.md" multiple hidden>
+      <b>Trascina qui i file</b>
+      <small>F24 e prospetti contabili in PDF, estratti conto della banca in Excel,
+        appunti in testo — anche tutti mescolati, oppure clicca per sceglierli</small>
+    </div>
+    ${esiti}`;
+  wireCarica();
+}
+
+function wireCarica(){
+  const drop = $("#imDrop"), inp = $("#imFile");
+  if (!drop || !inp) return;
+  drop.onclick = () => inp.click();
+  inp.onchange = () => { if (inp.files.length){ caricaFiles(inp.files); inp.value = ""; } };
+  ["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => {
+    e.preventDefault(); drop.classList.add("over"); }));
+  ["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove("over")));
+  drop.addEventListener("drop", e => {
+    e.preventDefault();
+    if (e.dataTransfer.files.length) caricaFiles(e.dataTransfer.files);
+  });
+}
+
+/* ═══════════ il confronto fra gli appunti e le deleghe ═══════════════
+   Tre esiti, e nessuno dei tre è una condanna:
+
+   · corrisponde — l'importo annotato si ritrova in una delega. Può
+     ritrovarsi in tre modi, e la differenza conta: come totale della
+     delega, come una sua riga (l'appunto segnava un tributo solo di una
+     delega che ne conteneva altri), o come somma di una famiglia.
+   · solo negli appunti — nessuna delega con quell'importo. O la delega
+     non è stata caricata, o è stata caricata ma quella riga non si è
+     letta: è qui che serve il controllo di quadratura.
+   · solo nelle deleghe — una delega che negli appunti non compare. Non
+     vuol dire non pagata: vuol dire non annotata.
+
+   Gli appunti portano la data in cui il soldo è uscito dalla banca, la
+   delega porta la scadenza. Non coincidono quasi mai al giorno, quindi
+   si accetta una finestra; senza finestra si direbbe "non corrisponde"
+   di due righe che sono la stessa cosa. */
+const FINESTRA_NOTE = 8;
+
+function noteVoci(){
+  const n = S.note;
+  if (!n || !n.voci) return [];
+  return n.voci.filter(v => !S.sw || v.az === S.sw);
+}
+
+function vicinoAlla(v, d){
+  const dd = d.scad || d.ym;
+  if (!dd) return false;
+  if (!v.data) return String(dd).slice(0, 4) === String(v.anno);
+  if (String(dd).length <= 7) return String(dd) === v.ym;
+  return Math.abs(giorni(v.data, dd)) <= FINESTRA_NOTE;
+}
+const uguale = (a, b) => Math.abs((+a || 0) - (+b || 0)) <= 0.015;
+
+/* ── la X a fine riga ────────────────────────────────────────────────────
+   Non è una decorazione: è l'esito del controllo che Omar ha già fatto a
+   mano sull'estratto conto. Quindi è una quarta informazione, e quando
+   l'app leggerà gli stessi estratti i due esiti si potranno confrontare.
+   I casi interessanti sono i due in cui non si è d'accordo: se la X c'è e
+   l'app non trova il movimento, o l'estratto non copre quel periodo o
+   l'importo in banca è un altro; se l'app trova il movimento e la X non
+   c'è, quella riga era pagata e ti era sfuggito di segnarla.
+
+   La data di un appunto è già la data della banca, non la scadenza:
+   quindi qui la finestra è stretta. */
+const FINESTRA_X = 3;
+
+function inBanca(v){
+  const mov = movimenti().filter(m => m.az === v.az && m.importo < 0 &&
+                                      uguale(Math.abs(m.importo), v.importo));
+  if (!v.data) return mov.find(m => m.data.slice(0, 4) === String(v.anno)) || null;
+  return mov.filter(m => Math.abs(giorni(v.data, m.data)) <= FINESTRA_X)
+            .sort((a, b) => Math.abs(giorni(v.data, a.data)) - Math.abs(giorni(v.data, b.data)))[0] || null;
+}
+
+function statoX(v){
+  if (!estratti().length) return null;
+  const m = inBanca(v);
+  if (!v.data) return { stato:m ? "due" : (v.segnata ? "soloTu" : "nessuno"), m };
+  if (!m && !coperta(v.data, v.az)) return { stato:"scoperto", m:null };
+  if (m && v.segnata) return { stato:"due", m };
+  if (!m && v.segnata) return { stato:"soloTu", m:null };
+  if (m && !v.segnata) return { stato:"soloApp", m };
+  return { stato:"nessuno", m:null };
+}
+
+function confrontaNote(){
+  const voci = noteVoci();
+  const deleghe = f24();
+  const presi = new Set();      /* deleghe già prese per intero */
+  const tocche = new Set();     /* deleghe toccate, anche solo per una riga */
+  const esiti = voci.map(v => ({ v, come:null, d:null, nota:"", x:statoX(v) }));
+
+  /* prima il totale: è l'abbinamento più forte e va assegnato per primo,
+     altrimenti una delega finisce presa da una riga qualsiasi */
+  esiti.forEach(e => {
+    const cand = deleghe.filter(d => d.az === e.v.az && !presi.has(d.k) &&
+                                     uguale(d.tot, e.v.importo) && vicinoAlla(e.v, d));
+    if (!cand.length) return;
+    cand.sort((a, b) => scartoG(e.v, a) - scartoG(e.v, b));
+    e.come = "tot"; e.d = cand[0];
+    presi.add(cand[0].k); tocche.add(cand[0].k);
+  });
+
+  /* poi una riga sola della delega: l'appunto diceva "iva III trimestre
+     3.280,45" e la delega di quel giorno conteneva anche le ritenute */
+  esiti.filter(e => !e.come).forEach(e => {
+    let best = null, bestIt = null;
+    deleghe.filter(d => d.az === e.v.az && vicinoAlla(e.v, d)).forEach(d => {
+      (d.items || []).forEach(it => {
+        if (!uguale(it.amount, e.v.importo)) return;
+        if (!best || scartoG(e.v, d) < scartoG(e.v, best)){ best = d; bestIt = it; }
+      });
+    });
+    if (best){ e.come = "riga"; e.d = best; e.it = bestIt; tocche.add(best.k); return; }
+
+    /* infine la somma di una famiglia dentro una delega */
+    deleghe.filter(d => d.az === e.v.az && vicinoAlla(e.v, d)).forEach(d => {
+      if (e.come) return;
+      const per = {};
+      (d.items || []).forEach(it => {
+        const c = catDi(it);
+        per[c] = r2((per[c] || 0) + (it.credit ? -it.amount : it.amount));
+      });
+      const f = Object.keys(per).find(k => uguale(per[k], e.v.importo));
+      if (f){ e.come = "fam"; e.d = d; e.fam = f; tocche.add(d.k); }
+    });
+  });
+
+  const orfane = deleghe.filter(d => !tocche.has(d.k));
+  return { esiti, orfane, deleghe };
+}
+const scartoG = (v, d) => v.data && (d.scad || d.ym || "").length >= 10
+  ? Math.abs(giorni(v.data, d.scad || d.ym)) : 99;
+
+/* ── lo scadenziario come metro ────────────────────────────────────────
+   Le righe in cima al foglio dicono cosa deve esserci in un anno. Con
+   quelle, una casella vuota smette di essere solo vuota: o è un mese in
+   cui non si doveva pagare niente, o è un pagamento che manca. */
+function controlloScadenze(){
+  const n = S.note;
+  if (!n || !n.scadenze || !n.scadenze.length) return null;
+  const az = S.sw ? [S.sw] : ["A", "B"];
+  const anni = [...new Set(f24().map(d => +String(d.ym || "").slice(0, 4))
+                 .concat(noteVoci().map(v => v.anno)).filter(Boolean))].sort();
+  const righe = [];
+  n.scadenze.forEach(s => {
+    if (!s.mesi.length) return;
+    (s.fams || [s.fam]).forEach(fam => {
+      if (["BANCA", "BOH", "ALTRI"].indexOf(fam) >= 0) return;
+      az.forEach(a => anni.forEach(anno => {
+        const mesiVisti = new Set();
+        f24().filter(d => d.az === a && String(d.ym || "").slice(0, 4) === String(anno))
+          .forEach(d => (d.items || []).forEach(it => {
+            if (catDi(it) === fam) mesiVisti.add(+String(d.ym).slice(5, 7));
+          }));
+        noteVoci().filter(v => v.az === a && v.anno === anno && v.fam === fam && v.ym)
+          .forEach(v => mesiVisti.add(+v.ym.slice(5, 7)));
+        const manca = s.mesi.filter(m => !mesiVisti.has(m));
+        righe.push({ fam, az:a, anno, attesi:s.mesi, visti:[...mesiVisti].sort((x, y) => x - y),
+                     manca, testo:s.testo });
+      }));
+    });
+  });
+  return righe;
+}
+
+/* ═══════════════════════ le viste ═══════════════════════ */
+
+const VISTE = [
+  { k:"anni",     lb:"Tutti gli anni" },
+  { k:"anno",     lb:"Un anno" },
+  { k:"codici",   lb:"Codici tributo" },
+  { k:"prospetti",lb:"Prospetti e deleghe" },
+  { k:"pagamenti",lb:"Pagati davvero?" },
+  { k:"note",     lb:"Appunti a mano" },
+  { k:"docs",     lb:"Documenti" }
+];
+
+function vuotoHTML(){
+  return `<div class="im-box im-vuoto"><b>Non c'è ancora niente da guardare</b>
+    Carica il primo F24 o prospetto contabile qui sopra: da un solo documento
+    si vede già il mese, da un anno di deleghe si vede dove vanno i soldi.</div>`;
+}
+
+function testaFam(){
+  return L.ORD.map(c => `<th class="n" title="${esc(L.CAT[c].d)}">${esc(L.CAT[c].lb.split(" ")[0])}</th>`).join("");
+}
+function righeFam(o){
+  return L.ORD.map(c => `<td class="n">${cell(o[c])}</td>`).join("");
+}
+
+/* ── tutti gli anni ──────────────────────────────────────────────────
+   Le due aziende hanno tabelle separate, perché sommarle non risponde a
+   nessuna domanda: pagano tributi diversi, su imponibili diversi, e un
+   totale unico nasconde proprio quello che si vuole vedere — se una
+   delle due è cresciuta e l'altra no. La scala delle barre però è una
+   sola, così le due tabelle si confrontano a occhio.                   */
+function tabellaAnni(lista, scala){
+  const perAnno = {};
+  lista.forEach(d => {
+    const a = String(d.ym || "").slice(0, 4) || "?";
+    (perAnno[a] = perAnno[a] || []).push(d);
+  });
+  const chiavi = Object.keys(perAnno).sort();
+  const tot = perFamiglia(lista);
+  const max = scala || Math.max.apply(null, chiavi.map(a => perFamiglia(perAnno[a]).tot).concat([1]));
+
+  const righe = chiavi.map(a => {
+    const o = perFamiglia(perAnno[a]);
+    const w = Math.max(1, Math.round(o.tot / max * 100));
+    return `<tr>
+      <td><b>${a}</b><span class="im-bar"><i style="width:${w}%"></i></span>
+        <span class="sub">${perAnno[a].length} ${perAnno[a].length === 1 ? "delega" : "deleghe"}</span></td>
+      ${righeFam(o)}
+      <td class="n"><b>${eur(o.tot)}</b></td>
+    </tr>`;
+  }).join("");
+
+  return `<div class="im-t"><table>
+    <thead><tr><th>Anno</th>${testaFam()}<th class="n">In tutto</th></tr></thead>
+    <tbody>${righe}</tbody>
+    <tfoot><tr><td>${chiavi.length} ${chiavi.length === 1 ? "anno" : "anni"}</td>
+      ${righeFam(tot)}<td class="n">${eur(tot.tot)}</td></tr></tfoot>
+  </table></div>`;
+}
+
+/* la scala comune: l'anno più caro fra tutte e due le aziende */
+function scalaAnni(lista){
+  const per = {};
+  lista.forEach(d => {
+    const k = d.az + "|" + String(d.ym || "").slice(0, 4);
+    (per[k] = per[k] || []).push(d);
+  });
+  return Math.max.apply(null, Object.values(per).map(l => perFamiglia(l).tot).concat([1]));
+}
+
+/* ── le deleghe che non quadrano col loro totale stampato ───────────────
+   È il controllo che dice se un buco in una colonna è vero o è il
+   lettore che non ha letto. Un F24 ha sezioni diverse — erario, INPS,
+   regioni, tributi locali, altri enti — e ognuna ha le colonne a modo
+   suo: se una sezione cade fuori dalle bande in cui il lettore cerca
+   codice e importo, le sue righe spariscono senza rumore. Confrontando
+   con il saldo stampato in fondo alla delega si vede subito, e si vede
+   anche di quanto. */
+function bloccoQuadratura(lista){
+  const storte = lista.filter(d => d.quadra === false);
+  const mute = lista.filter(d => d.quadra == null);
+  if (!storte.length && !mute.length) return "";
+  const righe = storte.map(d => `<tr>
+      <td>${meseIt(d.ym)}<span class="sub">${esc(d.nome)}${S.sw ? "" : " · " + AZ[d.az]}</span></td>
+      <td class="n">${eur(d.tot)}</td>
+      <td class="n">${eur(d.stampato)}</td>
+      <td class="n pag-ko">${eur(r2(d.stampato - d.tot))}</td>
+    </tr>`).join("");
+  return `<div class="im-box">
+    <h2 class="im-h">${storte.length ? "Deleghe che non quadrano" : "Deleghe senza saldo stampato"}</h2>
+    <p class="im-d">Di ogni delega l'app somma le righe che ha letto e le confronta col
+      <b>saldo stampato</b> in fondo al documento. Dove i due numeri non tornano, vuol dire
+      che delle righe non sono state lette — e quelle righe sono il buco che vedi nelle
+      colonne. <b>Mandami una di queste deleghe</b> e aggiungo la sezione che manca.</p>
+    ${storte.length ? `<div class="im-t"><table>
+      <thead><tr><th>Delega</th><th class="n">Letto</th><th class="n">Stampato</th>
+        <th class="n">Manca</th></tr></thead>
+      <tbody>${righe}</tbody>
+    </table></div>` : ""}
+    ${mute.length ? `<p class="im-note"><b>${mute.length}</b> ${mute.length === 1
+      ? "delega non stampa nessun saldo finale, quindi di quella non si può dire se sia stata letta tutta"
+      : "deleghe non stampano nessun saldo finale, quindi di quelle non si può dire se siano state lette tutte"}.</p>` : ""}
+  </div>`;
+}
+
+function vistaAnni(){
+  const lista = f24();
+  if (!lista.length) return vuotoHTML();
+
+  const spiega = `<p class="im-d">Quello che è uscito di cassa in ogni anno solare, diviso per
+      famiglia di tributo. Un anno conta una delega secondo la sua <b>scadenza</b>: è la data in
+      cui i soldi sono usciti. I crediti compensati si sottraggono, perché quelli non sono
+      usciti.</p>`;
+  const legenda = `<p class="im-note">Le colonne si leggono così:
+      <b>${L.ORD.map(c => L.CAT[c].lb).join("</b>, <b>")}</b>. Un codice che il lettore non
+      conosce finisce in «Altri tributi» finché non gli dai un nome nella pagina
+      <b>Codici tributo</b> — e allora si rimette a posto in tutti gli anni.</p>`;
+
+  /* una sola azienda scelta in alto: una tabella e basta */
+  if (S.sw) return `<div class="im-box">
+    <h2 class="im-h">Tutte le imposte, anno per anno<span class="src">${AZ[S.sw]}</span></h2>
+    ${spiega}${tabellaAnni(lista)}${legenda}</div>${bloccoQuadratura(lista)}`;
+
+  const scala = scalaAnni(lista);
+  const blocchi = ["A", "B"].map(az => {
+    const l = lista.filter(d => d.az === az);
+    if (!l.length) return `<div class="im-az-blocco">
+      <h3 class="im-sub-h">${AZ[az]}</h3>
+      <p class="im-note">Di ${AZ[az]} non ci sono deleghe in archivio.</p></div>`;
+    return `<div class="im-az-blocco">
+      <h3 class="im-sub-h">${AZ[az]}<span class="src">${l.length} deleghe · ${
+        eur(perFamiglia(l).tot)}</span></h3>
+      ${tabellaAnni(l, scala)}</div>`;
+  }).join("");
+
+  /* le due insieme: solo i totali per anno, che le famiglie sono già
+     qui sopra e ripeterle due volte non aggiunge niente */
+  const perAnno = {};
+  lista.forEach(d => {
+    const a = String(d.ym || "").slice(0, 4) || "?";
+    (perAnno[a] = perAnno[a] || []).push(d);
+  });
+  const anniK = Object.keys(perAnno).sort();
+  const tot = perFamiglia(lista);
+  const insieme = `<div class="im-box">
+    <h2 class="im-h">Le due insieme</h2>
+    <p class="im-d">Il totale del gruppo, anno per anno: quanto è uscito in tutto e quanto ci
+      ha messo ciascuna.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Anno</th><th class="n">${AZ.A}</th><th class="n">${AZ.B}</th>
+        <th class="n">In tutto</th></tr></thead>
+      <tbody>${anniK.map(a => {
+        const oa = perFamiglia(perAnno[a].filter(d => d.az === "A"));
+        const ob = perFamiglia(perAnno[a].filter(d => d.az === "B"));
+        return `<tr><td><b>${a}</b></td><td class="n">${cell(oa.tot)}</td>
+          <td class="n">${cell(ob.tot)}</td>
+          <td class="n"><b>${eur(oa.tot + ob.tot)}</b></td></tr>`;
+      }).join("")}</tbody>
+      <tfoot><tr><td>${anniK.length} ${anniK.length === 1 ? "anno" : "anni"}</td>
+        <td class="n">${eur(perFamiglia(lista.filter(d => d.az === "A")).tot)}</td>
+        <td class="n">${eur(perFamiglia(lista.filter(d => d.az === "B")).tot)}</td>
+        <td class="n">${eur(tot.tot)}</td></tr></tfoot>
+    </table></div></div>`;
+
+  return `<div class="im-box">
+    <h2 class="im-h">Tutte le imposte, anno per anno</h2>
+    ${spiega}${blocchi}${legenda}</div>${insieme}${bloccoQuadratura(lista)}`;
+}
+
+/* ── un anno, mese per mese ──────────────────────────────────────────── */
+function vistaAnno(){
+  const as = anni();
+  if (!as.length) return vuotoHTML();
+  const anno = String(S.anno && as.indexOf(String(S.anno)) >= 0 ? S.anno : as[as.length - 1]);
+  const lista = f24().filter(d => String(d.ym || "").slice(0, 4) === anno);
+  const scelta = `<div class="im-dest"><label>Anno:
+    <select class="im-anno">${as.map(a =>
+      `<option${a === anno ? " selected" : ""}>${a}</option>`).join("")}</select></label></div>`;
+
+  if (!lista.length) return `<div class="im-box"><h2 class="im-h">Un anno, mese per mese</h2>
+    ${scelta}<div class="im-vuoto">Di ${anno} non ci sono deleghe in archivio.</div></div>`;
+
+  const righe = [];
+  for (let m = 1; m <= 12; m++){
+    const ym = anno + "-" + String(m).padStart(2, "0");
+    const l = lista.filter(d => d.ym === ym);
+    const o = perFamiglia(l);
+    righe.push(`<tr${l.length ? "" : ' class="mu"'}>
+      <td>${L.MESI_IT[m - 1]}${l.length ? `<span class="sub">${
+        l.map(d => esc(d.nome) + (S.sw ? "" : " · " + AZ[d.az])).join(" · ")}</span>` : ""}</td>
+      ${righeFam(o)}
+      <td class="n">${l.length ? "<b>" + eur(o.tot) + "</b>" : cell(0)}</td>
+    </tr>`);
+  }
+  const tot = perFamiglia(lista);
+
+  return `<div class="im-box">
+    <h2 class="im-h">Un anno, mese per mese</h2>
+    <p class="im-d">I versamenti di ${anno}, nel mese in cui sono stati pagati. I mesi senza
+      deleghe restano in chiaro: un mese vuoto può voler dire che non c'era niente da
+      versare, o che quella delega non l'hai ancora caricata.</p>
+    ${scelta}
+    <div class="im-t"><table>
+      <thead><tr><th>Mese</th>${testaFam()}<th class="n">In tutto</th></tr></thead>
+      <tbody>${righe.join("")}</tbody>
+      <tfoot><tr><td>${anno}</td>${righeFam(tot)}<td class="n">${eur(tot.tot)}</td></tr></tfoot>
+    </table></div>
+  </div>`;
+}
+
+/* ── i codici tributo ────────────────────────────────────────────────── */
+function vistaCodici(){
+  const lista = f24();
+  if (!lista.length) return vuotoHTML();
+  const per = {};
+  lista.forEach(d => (d.items || []).forEach(it => {
+    const e = per[it.code] || (per[it.code] = { code:it.code, imp:0, n:0, anni:new Set(), it });
+    e.imp += val(it); e.n++;
+    const a = String(d.ym || "").slice(0, 4); if (a) e.anni.add(a);
+  }));
+  const righe = Object.values(per)
+    .map(e => Object.assign(e, { cat:catDi(e.it), desc:descDi(e.it), nuovo:ignoto(e.it) }))
+    .sort((a, b) => (b.nuovo - a.nuovo) || Math.abs(b.imp) - Math.abs(a.imp));
+  const nuovi = righe.filter(e => e.nuovo).length;
+
+  const opt = sel => L.ORD.map(c =>
+    `<option value="${c}"${c === sel ? " selected" : ""}>${esc(L.CAT[c].lb)}</option>`).join("");
+
+  return `<div class="im-box">
+    <h2 class="im-h">Codici tributo${nuovi ? ` · <span class="im-pill new">${nuovi} da riconoscere</span>` : ""}</h2>
+    <p class="im-d">Ogni codice visto in archivio, con quanto ha pesato in tutto. I codici che
+      né il lettore né tu avete ancora battezzato stanno in cima: dando loro un nome e una
+      famiglia una volta sola, tutti gli anni già caricati si rimettono a posto da soli.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Codice</th><th>Che cos'è</th><th>Famiglia</th>
+        <th class="n">Volte</th><th>Anni</th><th class="n">In tutto</th></tr></thead>
+      <tbody>${righe.map(e => `<tr data-c="${esc(e.code)}">
+        <td><b>${esc(e.code)}</b>${e.nuovo ? ' <span class="im-pill new">nuovo</span>' : ""}</td>
+        <td><input class="im-in cod-nome" value="${esc((S.nomi[e.code] || {}).nome || "")}"
+              placeholder="${esc(e.desc)}"></td>
+        <td><select class="im-in cod-cat"><option value="">${esc(L.CAT[e.cat].lb)} (dal lettore)</option>${opt((S.nomi[e.code] || {}).cat || "")}</select></td>
+        <td class="n">${e.n}</td>
+        <td class="mu">${[...e.anni].sort().join(" ")}</td>
+        <td class="n${e.imp < 0 ? " cre" : ""}">${eur(e.imp)}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <p class="im-note">Un importo in verde è un <b>credito compensato</b>: non è uscito di
+      cassa, quindi si sottrae dai totali.</p>
+  </div>`;
+}
+
+/* ── prospetti contabili e deleghe, a confronto ──────────────────────── */
+function vistaProspetti(){
+  const ps = prosp(), ds = f24();
+  if (!ps.length) return `<div class="im-box">
+    <h2 class="im-h">Prospetti e deleghe</h2>
+    <p class="im-d">Qui il prospetto contabile del consulente si mette accanto alla delega che
+      lo ha pagato: il prospetto dice quanto era dovuto, l'F24 quanto è uscito. Serve a
+      vedere se qualcosa è rimasto indietro.</p>
+    <div class="im-vuoto">Non ci sono ancora prospetti contabili in archivio.</div></div>`;
+
+  /* le deleghe si sommano per mese di COMPETENZA: l'F24 del 16 ottobre
+     paga i contributi di settembre, e metterlo su ottobre farebbe sembrare
+     che settembre non sia stato versato */
+  const perComp = {};
+  ds.forEach(d => {
+    const c = compDi(d); if (!c) return;
+    const o = perComp[c] || (perComp[c] = { inps:0, irpef:0, inail:0, n:0, nomi:[] });
+    (d.items || []).forEach(it => {
+      const cat = catDi(it);
+      if (cat === "INPS") o.inps += val(it);
+      else if (cat === "IRPEF") o.irpef += val(it);
+      else if (cat === "INAIL") o.inail += val(it);
+    });
+    o.n++; o.nomi.push(d.nome);
+  });
+
+  const mesi = [...new Set(ps.map(p => p.ym).filter(Boolean))].sort().reverse();
+  const senzaMese = ps.filter(p => !p.ym).length;
+
+  const righe = mesi.map(ym => {
+    const p = ps.filter(x => x.ym === ym);
+    const pr = { inps:0, inail:0, irpef:0 };
+    p.forEach(x => ["inps", "inail", "irpef"].forEach(c => pr[c] += (x.pros || {})[c] || 0));
+    const d = perComp[ym];
+    const rigaCoppia = (lb, dovuto, pagato) => {
+      if (!dovuto && !pagato) return "";
+      const diff = r2((pagato || 0) - (dovuto || 0));
+      const ok = Math.abs(diff) < 0.5;
+      return `<tr><td class="mu">${lb}</td><td class="n">${cell(dovuto)}</td>
+        <td class="n">${d ? cell(pagato) : '<span class="zero">delega non caricata</span>'}</td>
+        <td class="n${ok || !d ? "" : " cre"}">${d ? (ok ? "coincide" : eur(diff)) : "—"}</td></tr>`;
+    };
+    return `<tr class="im-tot"><td colspan="4"><b>${meseIt(ym)}</b>
+        <span class="sub">prospetto: ${p.map(x => esc(x.nome)).join(" · ")}${
+          d ? " · delega: " + d.nomi.map(esc).join(" · ") : ""}</span></td></tr>
+      ${rigaCoppia("INPS", pr.inps, d && d.inps)}
+      ${rigaCoppia("IRPEF e addizionali", pr.irpef, d && d.irpef)}
+      ${rigaCoppia("INAIL", pr.inail, d && d.inail)}`;
+  }).join("");
+
+  return `<div class="im-box">
+    <h2 class="im-h">Prospetti e deleghe</h2>
+    <p class="im-d">Il prospetto contabile dice quanto era <b>dovuto</b> per quel mese di
+      lavoro, l'F24 quanto è stato <b>pagato</b>. Le deleghe si contano sul mese di
+      <b>competenza</b>, non sulla scadenza: l'F24 che si versa il 16 ottobre paga i
+      contributi di settembre, e metterlo su ottobre farebbe sembrare settembre non pagato.
+      Dove la delega non scrive il mese di competenza si prende il mese prima della scadenza,
+      che è la regola del 16.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Mese di competenza</th><th class="n">Dal prospetto</th>
+        <th class="n">Dalla delega</th><th class="n">Differenza</th></tr></thead>
+      <tbody>${righe}</tbody>
+    </table></div>
+    ${senzaMese ? `<p class="im-note"><b>${senzaMese}</b> ${senzaMese === 1
+      ? "prospetto non dice a che mese si riferisce e resta fuori da questo confronto"
+      : "prospetti non dicono a che mese si riferiscono e restano fuori da questo confronto"}:
+      ${senzaMese === 1 ? "lo trovi" : "li trovi"} nella pagina <b>Documenti</b>.</p>` : ""}
+    <p class="im-note">Una differenza non è per forza un errore: un conguaglio, un credito
+      compensato o una rata possono spostare un importo da un mese all'altro. Serve a sapere
+      dove guardare, non a dare un verdetto.</p>
+  </div>${bloccoTassi(ps)}`;
+}
+
+/* ── il tasso INAIL, che nel prospetto c'è ───────────────────────────────
+   La tabella PAT INAIL del prospetto porta, per ogni voce di tariffa,
+   l'imponibile e il premio del mese: il tasso è il secondo diviso il
+   primo, per mille. È il numero che altrimenti si va a cercare sulle basi
+   di calcolo dell'INAIL, e qui si vede anche che non è uno solo — chi fa
+   le sanificazioni sta in una classe di rischio diversa da chi sta in
+   ufficio, e metterli allo stesso tasso sbaglia entrambi. */
+function bloccoTassi(ps){
+  const per = {};
+  ps.forEach(p => ((p.pros || {}).inailVoci || []).forEach(v => {
+    const e = per[v.voce] || (per[v.voce] = { voce:v.voce, pat:v.pat, imp:0, pre:0, mesi:new Set() });
+    e.imp += v.imponibile; e.pre += v.premio;
+    if (p.ym) e.mesi.add(p.ym);
+  }));
+  const righe = Object.values(per).sort((a, b) => b.imp - a.imp);
+  if (!righe.length) return "";
+  return `<div class="im-box">
+    <h2 class="im-h">Il tasso INAIL, voce per voce</h2>
+    <p class="im-d">Il premio INAIL sul cedolino non c'è e il tasso di tariffa non sta su
+      nessun documento: sta sulle basi di calcolo dell'INAIL. Ma il prospetto porta, per ogni
+      voce di tariffa, l'imponibile e il premio del mese — e il tasso è il secondo diviso il
+      primo, <b>per mille</b>. Più mesi si caricano, più il numero è solido: qui è pesato sui
+      totali.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Voce di tariffa</th><th>PAT</th><th class="n">Imponibile</th>
+        <th class="n">Premio</th><th class="n">Tasso</th><th>Mesi</th></tr></thead>
+      <tbody>${righe.map(e => `<tr>
+        <td>${esc(e.voce)}</td><td class="mu">${esc(e.pat || "")}</td>
+        <td class="n">${eur(e.imp)}</td><td class="n">${eur(e.pre)}</td>
+        <td class="n"><b>${(Math.round(e.pre / e.imp * 1000 * 100) / 100)
+          .toLocaleString("it-IT", { minimumFractionDigits:2 })} ‰</b></td>
+        <td class="mu">${e.mesi.size}</td></tr>`).join("")}</tbody>
+    </table></div>
+    <p class="im-note">È questo il numero da scrivere in <b>FluentFinance</b>, nel riquadro
+      delle buste paga: lì il premio di ogni dipendente si calcola sul suo imponibile INAIL
+      del mese per il tasso della sua voce di tariffa.</p>
+  </div>`;
+}
+
+/* ═══════════ l'incrocio fra le deleghe e il conto ═══════════
+   La delega dice quanto era dovuto e quando scadeva; solo l'estratto
+   conto dice se i soldi sono usciti. Si abbina per importo esatto — la
+   banca addebita al centesimo — dentro una finestra attorno alla
+   scadenza: l'F24 viene addebitato il giorno della scadenza, ma se cade
+   di sabato o in un festivo slitta, e qualche banca lo contabilizza con
+   un giorno di ritardo.
+
+   La regola che tiene onesta tutta la pagina: **un mese di cui manca
+   l'estratto conto non è un mese in cui non si è pagato.** Senza questa
+   distinzione la pagina direbbe «non pagato» per ogni delega di un
+   periodo che semplicemente non è stato caricato — ed è l'errore che
+   farebbe cercare un problema che non c'è. */
+const FINESTRA = { prima:3, dopo:10 };
+const TRIBUTO = /f24|tribut|erario|inps\b|inail|agenzia\s*entrate|deleg|imposte|iva\b|contribut/i;
+
+function abbinaPagamenti(){
+  const mov = movimenti().filter(m => m.importo < 0)
+    .map((m, i) => Object.assign({ i }, m));
+  const usati = new Set();
+  const righe = f24()
+    .slice()
+    .sort((a, b) => String(a.scad || a.ym).localeCompare(String(b.scad || b.ym)))
+    .map(d => {
+      const tot = r2(d.tot);
+      /* senza scadenza stampata si prende il 16 del mese, che è il
+         giorno in cui si versa */
+      const quando = d.scad || ((d.ym || "") + "-16");
+      if (tot <= 0.005) return { d, quando, stato:"zero" };
+
+      const pari = mov.filter(m => !usati.has(m.i)
+        && Math.abs(Math.abs(m.importo) - tot) < 0.005 && (!S.sw || m.az === d.az));
+      const dentro = pari
+        .map(m => Object.assign({ scarto:giorni(quando, m.data) }, m))
+        .filter(m => m.scarto >= -FINESTRA.prima && m.scarto <= FINESTRA.dopo)
+        .sort((a, b) => Math.abs(a.scarto) - Math.abs(b.scarto));
+      if (dentro.length){
+        usati.add(dentro[0].i);
+        return { d, quando, stato:"pagata", m:dentro[0] };
+      }
+      if (pari.length){
+        const f = pari.map(m => Object.assign({ scarto:giorni(quando, m.data) }, m))
+          .sort((a, b) => Math.abs(a.scarto) - Math.abs(b.scarto))[0];
+        usati.add(f.i);
+        return { d, quando, stato:"fuori", m:f };
+      }
+      return { d, quando, stato:coperta(quando, d.az) ? "manca" : "scoperta" };
+    });
+
+  /* le uscite che sembrano tributi e non tornano con nessuna delega:
+     di solito è una delega che non hai ancora caricato, ma può anche
+     essere un pagamento che non ti aspettavi */
+  const orfani = mov.filter(m => !usati.has(m.i) && TRIBUTO.test(m.desc));
+  return { righe, orfani, mov };
+}
+
+function vistaPagamenti(){
+  const ests = estratti();
+  if (!ests.length) return `<div class="im-box">
+    <h2 class="im-h">Pagati davvero?</h2>
+    <p class="im-d">La delega dice quanto era dovuto e quando scadeva; solo il conto dice se
+      i soldi sono usciti. Carica qui sopra l'<b>estratto conto in Excel</b> — quello che
+      scarichi dalla banca, come viene — e ogni delega si mette accanto all'uscita che l'ha
+      pagata. Quelle che restano senza uscita sono le domande da farsi.</p>
+    <div class="im-vuoto">Non ci sono ancora estratti conto in archivio.</div></div>`;
+
+  const A = abbinaPagamenti();
+  const conta = { pagata:0, fuori:0, manca:0, scoperta:0, zero:0 };
+  A.righe.forEach(r => conta[r.stato]++);
+
+  const ETI = {
+    pagata:  { t:"pagata",            c:"ok" },
+    fuori:   { t:"pagata, ma non nei giorni della scadenza", c:"amb" },
+    manca:   { t:"nessuna uscita per questo importo", c:"ko" },
+    scoperta:{ t:"estratto conto mancante per quel periodo", c:"mu" },
+    zero:    { t:"niente da versare: tutto compensato", c:"mu" }
+  };
+
+  const righe = A.righe.map(r => {
+    const e = ETI[r.stato];
+    return `<tr>
+      <td>${meseIt(r.d.ym)}<span class="sub">${esc(r.d.nome)}${
+        r.d.scad ? " · scadenza " + giorno(r.d.scad) : " · scadenza non stampata"}${
+        S.sw ? "" : " · " + AZ[r.d.az]}</span></td>
+      <td class="n">${r.stato === "zero" ? '<span class="zero">—</span>' : eur(r.d.tot)}</td>
+      <td class="pag-${e.c}">${e.t}</td>
+      <td>${r.m ? giorno(r.m.data) + (r.stato === "fuori"
+          ? ` <span class="mu">(${r.m.scarto > 0 ? "+" : ""}${r.m.scarto} giorni)</span>` : "")
+        : '<span class="zero">—</span>'}
+        ${r.m ? `<span class="sub">${esc(r.m.desc)}</span>` : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const orf = !A.orfani.length ? "" : `<div class="im-box">
+    <h2 class="im-h">Uscite per tributi senza delega</h2>
+    <p class="im-d">Movimenti che sembrano pagamenti di tributi e non tornano con nessuna
+      delega in archivio. Quasi sempre è una delega che non hai ancora caricato: caricala e
+      questa riga sparisce da sola.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Data</th><th>Causale</th><th class="n">Importo</th>${
+        S.sw ? "" : "<th>Azienda</th>"}</tr></thead>
+      <tbody>${A.orfani.map(m => `<tr><td>${giorno(m.data)}</td>
+        <td>${esc(m.desc)}</td><td class="n">${eur(Math.abs(m.importo))}</td>${
+        S.sw ? "" : "<td>" + AZ[m.az] + "</td>"}</tr>`).join("")}</tbody>
+    </table></div></div>`;
+
+  return `<div class="im-box">
+    <h2 class="im-h">Pagati davvero?<span class="src">${A.mov.length} uscite sul conto</span></h2>
+    <p class="im-d">Ogni delega accanto all'uscita che l'ha pagata. L'abbinamento è per
+      <b>importo esatto</b> — la banca addebita al centesimo — nei giorni attorno alla
+      scadenza: da ${FINESTRA.prima} prima a ${FINESTRA.dopo} dopo, perché se il 16 cade di
+      sabato l'addebito slitta.</p>
+    <p class="im-sommario">${[
+      conta.pagata ? `<b>${conta.pagata}</b> pagate` : "",
+      conta.fuori ? `<b>${conta.fuori}</b> pagate fuori dai giorni della scadenza` : "",
+      conta.manca ? `<span class="ko"><b>${conta.manca}</b> senza riscontro sul conto</span>` : "",
+      conta.scoperta ? `<b>${conta.scoperta}</b> in periodi senza estratto conto` : "",
+      conta.zero ? `<b>${conta.zero}</b> tutte compensate` : ""
+    ].filter(Boolean).join(" · ")}</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Delega</th><th class="n">Dovuto</th><th>Sul conto</th>
+        <th>Uscita</th></tr></thead>
+      <tbody>${righe}</tbody>
+    </table></div>
+    <p class="im-note">Gli estratti conto caricati coprono: ${ests.map(b =>
+      `<b>${AZ[b.az]}</b> dal ${giorno(b.da)} al ${giorno(b.a)}`).join(" · ")}. Fuori da
+      questi periodi l'app non dice <b>niente</b>: un mese di cui manca l'estratto conto non
+      è un mese in cui non si è pagato, e scriverlo sarebbe il modo di farti cercare un
+      problema che non c'è.</p>
+    <p class="im-note">«Nessuna uscita per questo importo» non vuol dire per forza non
+      pagato: può essere un pagamento fatto da un altro conto, un F24 compensato in parte, o
+      un addebito cumulativo di più deleghe insieme. Vuol dire: <b>guarda qui</b>.</p>
+  </div>${orf}`;
+}
+
+/* ── l'archivio dei documenti ────────────────────────────────────────── */
+function vistaNote(){
+  if (!S.note) return `<div class="im-box">
+    <h2 class="im-h">Appunti a mano</h2>
+    <p class="im-d">Se tieni un foglio dove hai confrontato a mano le uscite della banca con
+      gli F24, trascinalo qui sopra come file di testo: diventa la terza fonte, accanto alle
+      deleghe e agli estratti conto. È l'unica in cui un pagamento esiste anche quando il PDF
+      della delega non c'è più.</p>
+    <p class="im-d">Va bene scritto come viene — «f24 412,30euro + 58,10 + 1.905,00euro
+      16 maggio 2025». Serve solo che ogni blocco cominci con una riga tipo
+      <b>NSA srl 2025</b> o <b>Sanitech srl 2026</b>, così si sa di chi e di quando sono le
+      righe sotto. Le scadenze fisse, se le scrivi sotto un titolo
+      <b>Scadenziario imposte</b>, diventano il metro per giudicare le caselle vuote.</p>
+    <div class="im-vuoto">Nessun foglio di appunti caricato.</div></div>`;
+
+  const C = confrontaNote();
+  const voci = noteVoci();
+  const conta = { tot:0, riga:0, fam:0, no:0 };
+  C.esiti.forEach(e => conta[e.come || "no"]++);
+  const COME = { tot:{ t:"la delega intera", c:"ok" },
+                 riga:{ t:"una riga della delega", c:"ok" },
+                 fam:{ t:"una famiglia della delega", c:"amb" } };
+
+  const riga = e => {
+    const v = e.v, c = e.come ? COME[e.come] : null;
+    return `<tr>
+      <td>${v.data ? giorno(v.data) : '<span class="mu">' + v.anno + ", senza data</span>"}
+        ${v.segnata ? '<span class="im-pill ok" title="l\'hai segnata con la X: trovata in banca">X</span>' : ""}
+        <span class="sub">${esc(v.testo.slice(0, 90))}</span></td>
+      <td class="n">${eur(v.importo)}${v.incerto
+        ? ' <span class="im-pill amb" title="scritto in modo ambiguo: controllalo">?</span>' : ""}</td>
+      ${S.sw ? "" : "<td>" + AZ[v.az] + "</td>"}
+      <td class="pag-${c ? c.c : "ko"}">${c ? c.t : "nessuna delega con questo importo"}</td>
+      <td>${e.d ? meseIt(e.d.ym) + '<span class="sub">' + esc(e.d.nome) +
+            (e.it ? " · riga " + esc(e.it.code) : "") +
+            (e.fam ? " · " + e.fam : "") +
+            (e.d.quadra === false ? " · <b>questa delega non quadra</b>" : "") + "</span>"
+          : '<span class="zero">—</span>'}</td>
+    </tr>`;
+  };
+
+  const soli = C.esiti.filter(e => !e.come);
+  const trovati = C.esiti.filter(e => e.come);
+
+  const tab = (titolo, lista, testa) => !lista.length ? "" : `<div class="im-box">
+    <h2 class="im-h">${titolo}<span class="src">${lista.length}</span></h2>
+    ${testa}
+    <div class="im-t"><table>
+      <thead><tr><th>Appunto</th><th class="n">Importo</th>${S.sw ? "" : "<th>Azienda</th>"}
+        <th>Si ritrova in</th><th>Delega</th></tr></thead>
+      <tbody>${lista.map(riga).join("")}</tbody>
+    </table></div></div>`;
+
+  /* le deleghe che negli appunti non compaiono */
+  const orf = !C.orfane.length ? "" : `<div class="im-box">
+    <h2 class="im-h">Deleghe che negli appunti non ci sono<span class="src">${C.orfane.length}</span></h2>
+    <p class="im-d">Non vuol dire non pagate: vuol dire non annotate. Se però una di queste è
+      di un mese che hai già controllato a mano, allora è sfuggita al controllo.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Delega</th><th class="n">Totale</th>${S.sw ? "" : "<th>Azienda</th>"}
+        <th>Scadenza</th></tr></thead>
+      <tbody>${C.orfane.map(d => `<tr>
+        <td>${meseIt(d.ym)}<span class="sub">${esc(d.nome)}</span></td>
+        <td class="n">${eur(d.tot)}</td>
+        ${S.sw ? "" : "<td>" + AZ[d.az] + "</td>"}
+        <td>${d.scad ? giorno(d.scad) : '<span class="mu">non stampata</span>'}</td>
+      </tr>`).join("")}</tbody>
+    </table></div></div>`;
+
+  /* le righe da sistemare: non si correggono da sole, si fanno vedere */
+  const dubbi = voci.filter(v => v.incerto || !v.data || v.annoStrano);
+  const salt = (S.note.saltate || []);
+  const sist = !dubbi.length && !salt.length ? "" : `<div class="im-box">
+    <h2 class="im-h">Righe da sistemare nel foglio</h2>
+    <p class="im-d">Queste l'app le ha lette lo stesso, ma non ci metterebbe la mano sul
+      fuoco. Non le corregge da sé: un numero aggiustato di nascosto è peggio di un numero
+      mancante.</p>
+    <ul class="im-esito${dubbi.length + salt.length > 7 ? " lunga" : ""}">
+      ${salt.map(s => `<li class="ko">riga ${s.n} — ${esc(s.perche || "non letta")}:
+        ${esc(s.testo.slice(0, 90))}</li>`).join("")}
+      ${dubbi.map(v => `<li><b>riga ${v.riga}</b> · ${eur(v.importo)} — ${
+        v.incerto ? "importo scritto in modo ambiguo" :
+        v.annoStrano ? "sta sotto il " + v.annoStrano + " ma la data dice " + v.data.slice(0, 4) :
+        "senza data: si abbina solo per anno"}
+        <span class="mu">${esc(v.testo.slice(0, 90))}</span></li>`).join("")}
+    </ul></div>`;
+
+  return `<div class="im-box">
+    <h2 class="im-h">Appunti a mano<span class="src">${esc(S.note.nome)}</span></h2>
+    <p class="im-d">${voci.length} pagamenti annotati${S.note.anni && S.note.anni.length
+      ? ", dal " + S.note.anni[0] + " al " + S.note.anni[S.note.anni.length - 1] : ""}.
+      Ogni importo annotato viene cercato nelle deleghe in archivio: come totale della delega,
+      come una sua riga, o come somma di una famiglia. La data della banca e la scadenza della
+      delega non coincidono quasi mai al giorno, quindi si guarda in una finestra di
+      ${FINESTRA_NOTE} giorni.</p>
+    <p class="im-sommario">${[
+      conta.tot ? `<b>${conta.tot}</b> corrispondono a una delega intera` : "",
+      conta.riga ? `<b>${conta.riga}</b> a una riga di delega` : "",
+      conta.fam ? `<b>${conta.fam}</b> a una famiglia` : "",
+      conta.no ? `<span class="ko"><b>${conta.no}</b> senza nessuna delega</span>` : "",
+      C.orfane.length ? `<b>${C.orfane.length}</b> deleghe non annotate` : ""
+    ].filter(Boolean).join(" · ")}</p>
+    ${!C.deleghe.length ? `<div class="im-vuoto">Non c'è ancora nessuna delega in archivio:
+      carica gli F24 e il confronto si fa da sé.</div>` : ""}
+  </div>
+  ${tab("Annotati e non trovati fra le deleghe", soli,
+     `<p class="im-d">Qui ci sono le due cose che vuoi sapere. O la delega non l'hai ancora
+       caricata — e allora basta caricarla; oppure l'hai caricata ma quella riga non è stata
+       letta, e allora la delega è segnata come <b>non quadrata</b> in «Tutti gli anni».</p>`)}
+  ${orf}
+  ${tab("Annotati e ritrovati", trovati, "")}
+  ${bloccoX(C)}
+  ${bloccoScadenze()}
+  ${sist}`;
+}
+
+/* il tuo riscontro in banca contro quello dell'app: i due esiti stanno
+   bene insieme quando sono d'accordo, e servono quando non lo sono */
+function bloccoX(C){
+  if (!estratti().length){
+    const n = noteVoci().filter(v => v.segnata).length;
+    if (!n) return "";
+    return `<div class="im-box">
+      <h2 class="im-h">Le righe segnate con la X<span class="src">${n}</span></h2>
+      <p class="im-d">Sono quelle in cui hai già trovato tu l'uscita sul conto. Carica gli
+        <b>estratti conto in Excel</b> e l'app rifà lo stesso controllo da sola: dove siete
+        d'accordo non c'è altro da dire, e restano in evidenza i due casi che contano — una
+        X senza movimento, e un movimento senza X.</p></div>`;
+  }
+  const ETI = {
+    due:    { t:"la trovi tu e la trova l'app", c:"ok" },
+    soloTu: { t:"tu l'hai trovata, l'app no", c:"ko" },
+    soloApp:{ t:"l'app la trova, tu non l'avevi segnata", c:"amb" },
+    nessuno:{ t:"nessuno dei due la trova", c:"ko" },
+    scoperto:{ t:"estratto conto mancante per quel periodo", c:"mu" }
+  };
+  const conta = {};
+  C.esiti.forEach(e => { if (e.x) conta[e.x.stato] = (conta[e.x.stato] || 0) + 1; });
+  const discordi = C.esiti.filter(e => e.x && (e.x.stato === "soloTu" || e.x.stato === "soloApp"));
+  return `<div class="im-box">
+    <h2 class="im-h">Il tuo riscontro in banca e quello dell'app</h2>
+    <p class="im-d">La X a fine riga è il controllo che hai già fatto tu sull'estratto conto.
+      L'app lo rifà da sola sugli stessi estratti: quando siete d'accordo non c'è altro da
+      dire, quando non lo siete c'è qualcosa da guardare.</p>
+    <p class="im-sommario">${Object.keys(ETI).filter(k => conta[k])
+      .map(k => `${ETI[k].c === "ko" ? '<span class="ko">' : ""}<b>${conta[k]}</b> ${ETI[k].t}${
+        ETI[k].c === "ko" ? "</span>" : ""}`).join(" · ")}</p>
+    ${!discordi.length ? `<div class="im-vuoto">Sulle righe che hai controllato siete
+      d'accordo in tutto.</div>` : `<div class="im-t"><table>
+      <thead><tr><th>Appunto</th><th class="n">Importo</th>${S.sw ? "" : "<th>Azienda</th>"}
+        <th>Esito</th><th>Movimento</th></tr></thead>
+      <tbody>${discordi.map(e => `<tr>
+        <td>${e.v.data ? giorno(e.v.data) : e.v.anno}
+          <span class="sub">${esc(e.v.testo.slice(0, 80))}</span></td>
+        <td class="n">${eur(e.v.importo)}</td>
+        ${S.sw ? "" : "<td>" + AZ[e.v.az] + "</td>"}
+        <td class="pag-${ETI[e.x.stato].c}">${ETI[e.x.stato].t}</td>
+        <td>${e.x.m ? giorno(e.x.m.data) + '<span class="sub">' + esc(e.x.m.desc) + "</span>"
+                    : '<span class="zero">—</span>'}</td>
+      </tr>`).join("")}</tbody></table></div>`}
+  </div>`;
+}
+
+/* lo scadenziario: cosa dovrebbe esserci, e dove non c'è */
+function bloccoScadenze(){
+  const righe = controlloScadenze();
+  if (!righe || !righe.length) return "";
+  const buchi = righe.filter(r => r.manca.length);
+  if (!buchi.length) return `<div class="im-box">
+    <h2 class="im-h">Lo scadenziario</h2>
+    <p class="im-d">Ogni scadenza fissa del tuo foglio risulta coperta, in tutti gli anni e
+      per tutte e due le aziende.</p></div>`;
+  const M = window.FFAPP ? window.FFAPP.MESI : [];
+  return `<div class="im-box">
+    <h2 class="im-h">Lo scadenziario dice che manca qualcosa<span class="src">${buchi.length}</span></h2>
+    <p class="im-d">Le scadenze fisse scritte in cima al tuo foglio sono il metro: con quelle,
+      una casella vuota non è più soltanto vuota. Qui ci sono i mesi in cui una scadenza
+      doveva esserci e non si trova né negli appunti né nelle deleghe.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Scadenza</th>${S.sw ? "" : "<th>Azienda</th>"}<th>Anno</th>
+        <th>Mesi previsti</th><th>Non si trova in</th></tr></thead>
+      <tbody>${buchi.map(r => `<tr>
+        <td>${r.fam}<span class="sub">${esc(r.testo.slice(0, 70))}</span></td>
+        ${S.sw ? "" : "<td>" + AZ[r.az] + "</td>"}
+        <td>${r.anno}</td>
+        <td>${r.attesi.map(m => M[m - 1] || m).join(", ")}</td>
+        <td class="pag-ko">${r.manca.map(m => M[m - 1] || m).join(", ")}</td>
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <p class="im-note">Una scadenza che non si trova può essere semplicemente un documento
+      che non hai caricato. Diventa una domanda vera quando l'anno è completo di deleghe.</p>
+  </div>`;
+}
+
+function vistaDocs(){
+  const lista = docs(), ests = estratti();
+  if (!lista.length && !ests.length) return vuotoHTML();
+  const banca = !ests.length ? "" : `<div class="im-box">
+    <h2 class="im-h">Estratti conto</h2>
+    <p class="im-d">I periodi che l'app può controllare. Fuori da questi non dice niente sui
+      pagamenti, perché non sa.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>File</th><th>Azienda</th><th>Periodo</th>
+        <th class="n">Movimenti</th><th></th></tr></thead>
+      <tbody>${ests.map(b => `<tr data-b="${esc(b.k)}">
+        <td>${esc(b.nome)}<span class="sub">foglio «${esc(b.foglio || "")}»</span></td>
+        <td>${AZ[b.az]}</td>
+        <td>dal ${giorno(b.da)} al ${giorno(b.a)}</td>
+        <td class="n">${b.n}</td>
+        <td><button class="im-b ko ban-del">Togli</button></td></tr>`).join("")}</tbody>
+    </table></div></div>`;
+  if (!lista.length) return banca;
+  const mesiOpt = ym => {
+    const out = ['<option value="">— scegli il mese —</option>'];
+    const oggi = new Date();
+    for (let a = oggi.getFullYear(); a >= oggi.getFullYear() - 9; a--)
+      for (let m = 12; m >= 1; m--){
+        const k = a + "-" + String(m).padStart(2, "0");
+        out.push(`<option value="${k}"${k === ym ? " selected" : ""}>${L.MESI_IT[m - 1]} ${a}</option>`);
+      }
+    return out.join("");
+  };
+  return `<div class="im-box">
+    <h2 class="im-h">Documenti in archivio</h2>
+    <p class="im-d">Tutto quello che è stato letto. Di ogni documento si tiene il contenuto,
+      non il PDF: se serve il file originale, quello resta dove l'hai salvato tu.</p>
+    <div class="im-t"><table>
+      <thead><tr><th>Documento</th><th>Tipo</th><th>Azienda</th><th>Mese</th>
+        <th class="n">Totale</th><th></th></tr></thead>
+      <tbody>${lista.map(d => `<tr data-k="${esc(d.k)}">
+        <td>${esc(d.nome)}<span class="sub">letto il ${giorno(new Date(d.letto).toISOString())}${
+          d.scad ? " · scadenza " + giorno(d.scad) : ""}${
+          d.n ? " · " + d.n + " righe" : ""}</span></td>
+        <td><span class="im-pill ${d.tipo === "f24" ? "f24" : "pro"}">${
+          d.tipo === "f24" ? "F24" : "prospetto"}</span></td>
+        <td><select class="im-in doc-az">
+          <option value="A"${d.az === "A" ? " selected" : ""}>Sanitech</option>
+          <option value="B"${d.az === "B" ? " selected" : ""}>NSA</option></select></td>
+        <td>${d.tipo === "prosp"
+          ? `<select class="im-in doc-ym">${mesiOpt(d.ym)}</select>`
+          : meseIt(d.ym)}</td>
+        <td class="n">${eur(d.tot)}</td>
+        <td><button class="im-b ko doc-del" title="togli questo documento dall'archivio">Togli</button></td>
+      </tr>`).join("")}</tbody>
+    </table></div>
+    <p class="im-note">Spostando un documento da un'azienda all'altra si corregge anche il
+      legame fra il suo codice fiscale e l'azienda: i prossimi documenti con quel codice
+      andranno al posto giusto da soli.</p>
+  </div>${banca}`;
+}
+
+/* ═══════════════════════ disegno e comandi ═══════════════════════ */
+
+function disegna(){
+  const sw = S.sw;
+  $("#imSw").innerHTML = [["", "Tutte"], ["A", "Sanitech"], ["B", "NSA"]]
+    .map(([k, lb]) => `<button type="button" data-sw="${k}"${
+      sw === k ? ' aria-pressed="true"' : ""}>${lb}</button>`).join("");
+  $("#imTabs").innerHTML = VISTE.map(v => `<button type="button" role="tab" data-v="${v.k}"${
+    S.vista === v.k ? ' aria-selected="true"' : ""}>${v.lb}</button>`).join("");
+  const f = { anni:vistaAnni, anno:vistaAnno, codici:vistaCodici,
+              prospetti:vistaProspetti, pagamenti:vistaPagamenti,
+              note:vistaNote, docs:vistaDocs }[S.vista] || vistaAnni;
+  $("#imVista").innerHTML = f();
+}
+
+function salvaCodice(riga){
+  const code = riga.dataset.c;
+  const nome = (riga.querySelector(".cod-nome") || {}).value || "";
+  const cat = (riga.querySelector(".cod-cat") || {}).value || "";
+  if (!nome.trim() && !cat) delete S.nomi[code];
+  else S.nomi[code] = { nome:nome.trim(), cat };
+  salva();
+}
+
+document.addEventListener("click", e => {
+  const sw = e.target.closest("[data-sw]");
+  if (sw){ S.sw = sw.dataset.sw; salva(); disegna(); renderCarica(); return; }
+  const tab = e.target.closest("[data-v]");
+  if (tab){ S.vista = tab.dataset.v; salva(); disegna(); return; }
+  const bdel = e.target.closest(".ban-del");
+  if (bdel){
+    const k = bdel.closest("tr").dataset.b, b = S.banca[k];
+    if (!b) return;
+    delete S.banca[k]; salva(); disegna();
+    toast("Tolto dall'archivio: " + b.nome);
+    return;
+  }
+  const del = e.target.closest(".doc-del");
+  if (del){
+    const riga = del.closest("tr"), k = riga.dataset.k, d = S.docs[k];
+    if (!d) return;
+    delete S.docs[k]; salva(); disegna();
+    toast("Tolto dall'archivio: " + d.nome);
+    return;
+  }
+});
+
+document.addEventListener("change", e => {
+  const az = e.target.closest(".doc-az");
+  if (az){
+    const k = az.closest("tr").dataset.k, d = S.docs[k];
+    if (!d) return;
+    delete S.docs[k];
+    d.az = az.value;
+    /* il codice fiscale segue la correzione: è questo che fa imparare */
+    if (d.cf) S.cf[d.cf] = d.az;
+    d.k = chiave(d); S.docs[d.k] = d;
+    salva(); disegna();
+    toast(d.nome + " adesso è di " + AZ[d.az]);
+    return;
+  }
+  const ym = e.target.closest(".doc-ym");
+  if (ym){
+    const k = ym.closest("tr").dataset.k, d = S.docs[k];
+    if (!d) return;
+    delete S.docs[k];
+    d.ym = ym.value || null; d.comp = d.ym;
+    d.k = chiave(d); S.docs[d.k] = d;
+    salva(); disegna();
+    return;
+  }
+  const anno = e.target.closest(".im-anno");
+  if (anno){ S.anno = +anno.value; salva(); disegna(); return; }
+  const cod = e.target.closest(".cod-nome, .cod-cat");
+  if (cod){ salvaCodice(cod.closest("tr")); disegna(); return; }
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  const cod = e.target.closest(".cod-nome");
+  if (cod){ e.preventDefault(); salvaCodice(cod.closest("tr")); disegna(); }
+});
+
+/* ── via ── */
+carica();
+renderCarica();
+disegna();
+window.FFIMP = {            // per le prove
+  stato: () => S,
+  estratti, movimenti, abbinaPagamenti, coperta,
+  docs, f24, prosp, perFamiglia, anni, compDi, catDi,
+  carica: caricaFiles,
+  vai: v => { S.vista = v; disegna(); },
+  azienda: a => { S.sw = a; disegna(); renderCarica(); },
+  svuota: () => { S = vuoto(); salva(); renderCarica(); disegna(); },
+  note: () => S.note, noteVoci, confrontaNote, controlloScadenze
+};
+})();
+
+</script>
+</body>
+</html>
