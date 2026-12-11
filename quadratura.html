@@ -1,0 +1,1524 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluentQuadratura · il controllo del mese</title>
+<style>
+:root{
+  --ink:#0f1720; --ink2:#44525f; --ink3:#7a8792;
+  --linea:#e3e8ec; --linea2:#eef2f5;
+  --carta:#ffffff; --fondo:#f5f7f9; --fondo2:#fafbfc;
+  --verde:#0a8a66; --verde-s:#076b50; --verde-c:#e7f4ef; --verde-b:#bfe3d6;
+  --blu:#1f5fa8; --blu-c:#e9f0f9; --blu-b:#c9dcf1;
+  --ambra:#b4690e; --ambra-c:#fdf3e4; --ambra-b:#f0dcb8;
+  --rosso:#b42318; --rosso-c:#fdeceb; --rosso-b:#f3cfcc;
+  --r:10px; --r2:14px;
+  --ombra:0 1px 2px rgba(15,23,32,.05), 0 1px 3px rgba(15,23,32,.04);
+  --ombra2:0 4px 16px rgba(15,23,32,.08);
+  --sans:ui-sans-serif,system-ui,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{font-family:var(--sans);color:var(--ink);background:var(--fondo);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.contenitore{max-width:1180px;margin:0 auto;padding:0 20px}
+
+.testata{background:var(--carta);border-bottom:1px solid var(--linea)}
+.testata-corpo{padding:22px 0 16px;display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap}
+.occhiello{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--verde);font-weight:650;margin:0 0 4px}
+h1{font-size:30px;line-height:1.1;margin:0;letter-spacing:-.02em;font-weight:700}
+.sottotitolo{color:var(--ink2);font-size:14px;margin:6px 0 0;max-width:66ch}
+.testata-lato{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pillola{font-size:12px;padding:5px 11px;border-radius:999px;background:var(--fondo);border:1px solid var(--linea);color:var(--ink2);white-space:nowrap}
+.pillola.ok{background:var(--verde-c);border-color:var(--verde-b);color:var(--verde-s)}
+.pillola.att{background:var(--ambra-c);border-color:var(--ambra-b);color:var(--ambra)}
+.pillola.no{background:var(--rosso-c);border-color:var(--rosso-b);color:var(--rosso)}
+
+.schede{background:var(--carta);border-bottom:1px solid var(--linea);position:sticky;top:0;z-index:30}
+.schede-riga{display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin}
+.scheda{appearance:none;background:none;border:0;border-bottom:2px solid transparent;padding:12px 14px;font-family:inherit;font-size:14px;color:var(--ink2);cursor:pointer;white-space:nowrap;font-weight:500;display:flex;align-items:center;gap:7px}
+.scheda:hover{color:var(--ink);background:var(--fondo2)}
+.scheda[aria-selected="true"]{color:var(--verde-s);border-bottom-color:var(--verde);font-weight:650}
+.scheda .num{font-size:11px;font-family:var(--mono);background:var(--fondo);border:1px solid var(--linea);border-radius:999px;padding:1px 6px;color:var(--ink3)}
+.scheda .num.all{background:var(--ambra-c);border-color:var(--ambra-b);color:var(--ambra)}
+.scheda[aria-selected="true"] .num{background:var(--verde-c);border-color:var(--verde-b);color:var(--verde-s)}
+
+.periodo{background:var(--fondo2);border-bottom:1px solid var(--linea)}
+.periodo-riga{display:flex;align-items:center;gap:10px;padding:10px 0;flex-wrap:wrap}
+.freccia{width:30px;height:30px;border:1px solid var(--linea);background:var(--carta);border-radius:8px;cursor:pointer;font-size:14px;color:var(--ink2);display:grid;place-items:center;padding:0}
+.freccia:hover{border-color:var(--ink3);color:var(--ink)}
+.periodo-testo{font-weight:600;font-size:14px;min-width:230px}
+.periodo-testo small{display:block;font-weight:400;color:var(--ink3);font-size:12px}
+.az-gruppo{margin-left:auto;display:flex;gap:4px;background:var(--carta);border:1px solid var(--linea);border-radius:9px;padding:3px}
+.az-b{appearance:none;border:0;background:none;font-family:inherit;font-size:13px;padding:4px 10px;border-radius:6px;cursor:pointer;color:var(--ink2)}
+.az-b[aria-pressed="true"]{background:var(--verde);color:#fff;font-weight:600}
+
+button{font-family:inherit}
+.btn{appearance:none;border:1px solid var(--linea);background:var(--carta);color:var(--ink);padding:7px 13px;border-radius:9px;font-size:13.5px;cursor:pointer;font-weight:500;display:inline-flex;align-items:center;gap:6px;line-height:1.3}
+.btn:hover{border-color:var(--ink3);background:var(--fondo2)}
+.btn.primario{background:var(--verde);border-color:var(--verde);color:#fff}
+.btn.primario:hover{background:var(--verde-s);border-color:var(--verde-s)}
+.btn.piccolo{padding:4px 9px;font-size:12.5px;border-radius:7px}
+.btn.grande{padding:11px 20px;font-size:15px;border-radius:11px}
+.btn.fantasma{border-color:transparent;background:none;color:var(--ink2)}
+.btn.fantasma:hover{background:var(--fondo);border-color:var(--linea)}
+.btn.pericolo{color:var(--rosso);border-color:var(--rosso-b)}
+.btn.pericolo:hover{background:var(--rosso-c);border-color:var(--rosso)}
+.btn:disabled{opacity:.45;cursor:default}
+
+main{padding:22px 0 70px}
+.riquadro{background:var(--carta);border:1px solid var(--linea);border-radius:var(--r2);box-shadow:var(--ombra);margin-bottom:18px;overflow:hidden}
+.riquadro-testa{padding:14px 18px;border-bottom:1px solid var(--linea2);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.riquadro-testa h2{font-size:16px;margin:0;font-weight:650;letter-spacing:-.01em}
+.riquadro-testa h3{font-size:14.5px;margin:0;font-weight:650}
+.riquadro-testa .destra{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.riquadro-corpo{padding:16px 18px}
+.nota-riquadro{font-size:13px;color:var(--ink3);margin:0}
+.vuoto{padding:26px 18px;text-align:center;color:var(--ink3);font-size:13.5px}
+.vuoto strong{display:block;color:var(--ink2);font-size:14.5px;margin-bottom:4px;font-weight:600}
+.sezione-tit{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink3);font-weight:650;margin:22px 0 10px}
+
+/* ---------- il verdetto ---------- */
+.verdetto{border-radius:var(--r2);border:1px solid var(--linea);background:var(--carta);box-shadow:var(--ombra);padding:20px 22px;margin-bottom:18px}
+.verdetto.ok{border-color:var(--verde-b);background:var(--verde-c)}
+.verdetto.att{border-color:var(--ambra-b);background:var(--ambra-c)}
+.verdetto.no{border-color:var(--rosso-b);background:var(--rosso-c)}
+.verdetto .eti{font-size:11px;letter-spacing:.1em;text-transform:uppercase;font-weight:650;margin:0 0 6px}
+.verdetto.ok .eti{color:var(--verde-s)} .verdetto.att .eti{color:var(--ambra)} .verdetto.no .eti{color:var(--rosso)}
+.verdetto h2{font-size:23px;margin:0 0 6px;font-weight:700;letter-spacing:-.02em}
+.verdetto p{margin:0;font-size:14px;color:var(--ink2);max-width:76ch}
+.verdetto .cifra{font-family:var(--mono);font-size:30px;font-weight:650;letter-spacing:-.02em}
+
+.griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.tess{background:var(--carta);border:1px solid var(--linea);border-radius:var(--r);padding:13px 15px}
+.tess .et{font-size:11.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.06em;font-weight:650}
+.tess .vl{font-family:var(--mono);font-size:19px;font-weight:600;margin-top:3px;letter-spacing:-.01em}
+.tess .sub{font-size:12px;color:var(--ink3);margin-top:2px}
+.tess.ok{border-color:var(--verde-b);background:var(--verde-c)}
+.tess.att{border-color:var(--ambra-b);background:var(--ambra-c)}
+.tess.no{border-color:var(--rosso-b);background:var(--rosso-c)}
+
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink3);font-weight:650;padding:8px 12px;border-bottom:1px solid var(--linea);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--linea2);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.n,th.n{font-family:var(--mono);text-align:right;white-space:nowrap}
+tr.tot td{font-weight:650;background:var(--fondo2);border-top:1px solid var(--linea)}
+tr.rosso td{background:var(--rosso-c)}
+tr.ambra td{background:var(--ambra-c)}
+.scorri{overflow-x:auto}
+.scorri.alto{max-height:520px;overflow-y:auto}
+
+.tag{font-size:11px;padding:2px 7px;border-radius:5px;background:var(--fondo);border:1px solid var(--linea);color:var(--ink3);white-space:nowrap;display:inline-block}
+.tag.ok{background:var(--verde-c);border-color:var(--verde-b);color:var(--verde-s)}
+.tag.att{background:var(--ambra-c);border-color:var(--ambra-b);color:var(--ambra)}
+.tag.no{background:var(--rosso-c);border-color:var(--rosso-b);color:var(--rosso)}
+.tag.blu{background:var(--blu-c);border-color:var(--blu-b);color:var(--blu)}
+.neg{color:var(--rosso)}
+.pos{color:var(--verde-s)}
+
+input[type=text],input[type=number],input[type=date],textarea,select{font-family:inherit;font-size:14px;color:var(--ink);background:var(--fondo2);border:1px solid #cdd6dd;border-radius:7px;padding:6px 9px;width:100%}
+input:focus,textarea:focus,select:focus{outline:0;border-color:var(--verde);background:#fff;box-shadow:0 0 0 3px var(--verde-c)}
+input.saldo{font-family:var(--mono);text-align:right;max-width:140px}
+label.etich{display:block;font-size:11.5px;font-weight:600;color:var(--ink2);margin:0 0 4px}
+label.etich .mo{font-weight:500;color:var(--verde-s);background:var(--verde-c);border:1px solid var(--verde-b);border-radius:4px;padding:0 5px;font-size:10px;margin-left:5px;text-transform:none;letter-spacing:0}
+
+.drop{border:1.5px dashed #cdd6dd;border-radius:var(--r);padding:16px;text-align:center;background:var(--fondo2);cursor:pointer}
+.drop:hover,.drop.sopra{border-color:var(--verde);background:var(--verde-c)}
+.drop b{display:block;font-size:14px}
+.drop small{display:block;color:var(--ink3);font-size:12px;margin-top:3px}
+.drop.pieno{border-style:solid;border-color:var(--verde-b);background:var(--verde-c)}
+.griglia-drop{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:14px}
+
+.velo{position:fixed;inset:0;background:rgba(15,23,32,.4);display:grid;place-items:center;z-index:60;padding:20px}
+.velo[hidden]{display:none}
+.finestra{background:var(--carta);border-radius:var(--r2);box-shadow:var(--ombra2);max-width:640px;width:100%;max-height:85vh;overflow:auto}
+.finestra-testa{padding:16px 20px;border-bottom:1px solid var(--linea2)}
+.finestra-testa h3{margin:0;font-size:16px;font-weight:650}
+.finestra-corpo{padding:18px 20px}
+.finestra-piede{padding:14px 20px;border-top:1px solid var(--linea2);display:flex;gap:9px;justify-content:flex-end;position:sticky;bottom:0;background:var(--carta)}
+.avviso{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(90px);background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-size:13.5px;box-shadow:var(--ombra2);z-index:80;opacity:0;transition:all .22s;pointer-events:none;max-width:90vw}
+.avviso.su{transform:translateX(-50%) translateY(0);opacity:1}
+.cap{display:inline-block}
+.cap::first-letter{text-transform:uppercase}
+.barra{height:6px;background:var(--linea2);border-radius:999px;overflow:hidden;min-width:90px;flex:1}
+.barra i{display:block;height:100%;background:var(--verde);border-radius:999px}
+@media (max-width:640px){ h1{font-size:24px} .periodo-testo{min-width:0} }
+@media print{ .schede,.periodo,.testata-lato,.btn,.velo{display:none!important} body{background:#fff} .riquadro{box-shadow:none;break-inside:avoid} }
+</style>
+</head>
+<body>
+
+<header class="testata">
+  <div class="contenitore testata-corpo">
+    <div>
+      <p class="occhiello">FluentQuadratura · il controllo del mese</p>
+      <h1>Tutto quello che è entrato e uscito</h1>
+      <p class="sottotitolo">Ogni cassa deve tornare: saldo di partenza più le entrate meno le uscite uguale saldo di arrivo. Dove non torna c&#39;è un ammanco o un eccesso, e qui si vede quale movimento manca.</p>
+    </div>
+    <div class="testata-lato">
+      <span class="pillola" id="p-stato">archivio locale</span>
+    </div>
+  </div>
+</header>
+
+<nav class="schede" aria-label="Sezioni">
+  <div class="contenitore schede-riga" id="barra-schede" role="tablist">
+    <button class="scheda" role="tab" data-v="pan" aria-selected="true">Il controllo <span class="num" id="n-pan">0</span></button>
+    <button class="scheda" role="tab" data-v="casse" aria-selected="false">Casse e saldi</button>
+    <button class="scheda" role="tab" data-v="mov" aria-selected="false">Movimenti <span class="num" id="n-mov">0</span></button>
+    <button class="scheda" role="tab" data-v="ent" aria-selected="false">Entrate e fatture</button>
+    <button class="scheda" role="tab" data-v="usc" aria-selected="false">Uscite e fatture</button>
+    <button class="scheda" role="tab" data-v="car" aria-selected="false">Carica i dati</button>
+    <button class="scheda" role="tab" data-v="arc" aria-selected="false">Storico e dati</button>
+  </div>
+</nav>
+
+<div class="periodo">
+  <div class="contenitore periodo-riga">
+    <button class="freccia" id="per-indietro" title="Mese precedente">&#8249;</button>
+    <button class="freccia" id="per-avanti" title="Mese successivo">&#8250;</button>
+    <div class="periodo-testo" id="per-testo">&mdash;</div>
+    <button class="btn piccolo fantasma" id="per-ultimo">Mese chiuso</button>
+    <div class="az-gruppo" id="az-gruppo"></div>
+  </div>
+</div>
+
+<main class="contenitore" id="schermo"></main>
+
+<div class="velo" id="velo" hidden>
+  <div class="finestra" role="dialog" aria-modal="true" aria-labelledby="fin-tit">
+    <div class="finestra-testa"><h3 id="fin-tit">&mdash;</h3></div>
+    <div class="finestra-corpo" id="fin-corpo"></div>
+    <div class="finestra-piede" id="fin-piede"></div>
+  </div>
+</div>
+
+<div class="avviso" id="avviso"></div>
+<input type="file" id="file-import" accept=".json,application/json" style="display:none">
+<input type="file" id="file-dati" multiple style="display:none">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+"use strict";
+(function(){
+
+/* ===================================================================
+   FluentQuadratura
+   Il controllo mensile della liquidità: ogni cassa deve tornare, ogni
+   movimento deve avere un documento, ogni documento un movimento.
+   Archivio: localStorage, chiave fluentquadratura_v1.
+   Legge anche, se ci sono sulla stessa origine, gli archivi di
+   FluentFinance (fluentfinance_dash_v1) e Recupero Crediti
+   (fluentfinance_recupero_v2): i dati non si ricaricano due volte.
+   =================================================================== */
+
+var CHIAVE  = "fluentquadratura_v1";
+var LS_DASH = "fluentfinance_dash_v1";
+var LS_REC  = "fluentfinance_recupero_v2";
+var VERSIONE = 1;
+
+var MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio",
+            "agosto","settembre","ottobre","novembre","dicembre"];
+
+/* le aziende, con il nome che usano i due archivi vicini */
+var AZIENDE = [
+  {k:"Sanitech",     e:"Sanitech"},
+  {k:"NSA",          e:"NSA"},
+  {k:"SanitechCoop", e:"Soc. Coop."}
+];
+
+/* le casse di partenza: quelle che Omar ha indicato */
+var CASSE_INIZIALI = [
+  {k:"ban-san", e:"Banca Sanitech",  az:"Sanitech", t:"banca",
+   n:"Estratto conto RelaxBanking. Se FluentFinance ha già i movimenti, li prende da lì."},
+  {k:"ban-nsa", e:"Banca NSA",       az:"NSA",      t:"banca",
+   n:"Estratto conto RelaxBanking. Se FluentFinance ha già i movimenti, li prende da lì."},
+  {k:"ban-coop",e:"Banca Soc. Coop.",az:"SanitechCoop", t:"banca", n:"Estratto conto."},
+  {k:"contanti",e:"Contanti e assegni", az:"", t:"contanti",
+   n:"Filiera Contanti: le cassettine dei tecnici. L&#39;azienda la porta ogni movimento, dalla colonna «societa»."},
+  {k:"sumup",   e:"SumUp",   az:"", t:"carta", n:"Incassi con carta. Esportazione dal portale."},
+  {k:"vivid",   e:"Vivid",   az:"", t:"carta", n:"Il conto Vivid. Esportazione in CSV dalla sezione Transazioni."},
+  {k:"carta-pa",e:"Carta di papà", az:"", t:"carta",
+   n:"I pagamenti che controlli ogni mese nella 1ª settimana."}
+];
+
+/* ---------- archivio ---------- */
+
+var D = null, memoria = false;
+
+function vuoto(){
+  return {
+    v: VERSIONE,
+    soglia: 100,          /* sotto questa differenza non si segnala niente */
+    casse: CASSE_INIZIALI.map(function(x){ return copia(x); }),
+    mov: [],              /* {id, c:cassa, az, d:"AAAA-MM-GG", imp, desc, file, src} */
+    saldi: {},            /* "AAAA-MM|cassa" -> {ini, fin} */
+    conferme: {},         /* "AAAA-MM" -> {stato:"ok"|"rinviata", quando} */
+    segni: {},            /* idMovimento -> "trasf"|"ok"|"" (deciso a mano) */
+    note: {},             /* idMovimento -> testo */
+    files: {},            /* nomeFile -> {at, n, cassa} */
+    creato: new Date().toISOString()
+  };
+}
+function copia(o){ return JSON.parse(JSON.stringify(o)); }
+
+function carica(){
+  try{
+    var g = window.localStorage.getItem(CHIAVE);
+    if(!g){ D = vuoto(); salva(); return; }
+    var p = JSON.parse(g);
+    D = (p && p.casse) ? p : vuoto();
+    if(!D.mov) D.mov = [];
+    if(!D.saldi) D.saldi = {};
+    if(!D.conferme) D.conferme = {};
+    if(!D.segni) D.segni = {};
+    if(!D.note) D.note = {};
+    if(!D.files) D.files = {};
+    if(typeof D.soglia !== "number") D.soglia = 100;
+    aggiorna();
+  }catch(e){ memoria = true; D = vuoto(); }
+}
+/* le casse nuove che aggiungo io arrivano anche a chi ha già un archivio */
+function aggiorna(){
+  if(D.v >= VERSIONE) return;
+  CASSE_INIZIALI.forEach(function(seme){
+    if(!cassaDi(seme.k)) D.casse.push(copia(seme));
+  });
+  D.v = VERSIONE;
+  salva();
+}
+
+var tSalva = null;
+function salva(){
+  if(memoria) return;
+  if(tSalva) clearTimeout(tSalva);
+  tSalva = setTimeout(function(){
+    tSalva = null;
+    try{ window.localStorage.setItem(CHIAVE, JSON.stringify(D)); segnaStato("salvato"); }
+    catch(e){ memoria = true; segnaStato("niente archivio"); }
+  }, 120);
+}
+function segnaStato(testo){
+  var el = document.getElementById("p-stato");
+  if(!el) return;
+  if(memoria){ el.textContent = "archivio non disponibile — esporta prima di chiudere"; el.className = "pillola att"; return; }
+  el.textContent = testo; el.className = "pillola ok";
+  setTimeout(function(){ if(!memoria){ el.textContent = "archivio locale"; el.className = "pillola"; } }, 1600);
+}
+
+/* ---------- numeri, date, utilità ---------- */
+
+function nf(n){
+  if(n == null || isNaN(n)) return "—";
+  return Number(n).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2, useGrouping:"always"});
+}
+function eur(n){ return n == null || isNaN(n) ? "—" : nf(n) + " €"; }
+function eurFirma(n){
+  if(n == null || isNaN(n)) return "—";
+  return (n > 0 ? "+" : n < 0 ? "−" : "") + nf(Math.abs(n)) + " €";
+}
+function r2(n){ return Math.round((Number(n) || 0) * 100) / 100; }
+function esc(s){
+  return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+function nuovoId(pre){ return pre + "-" + Math.random().toString(36).slice(2,9); }
+function oggi(){ var d = new Date(); d.setHours(0,0,0,0); return d; }
+function isoMese(d){ return d.getFullYear() + "-" + ("0"+(d.getMonth()+1)).slice(-2); }
+function meseDi(iso){ return String(iso || "").slice(0,7); }
+function nomeMeseKey(k){
+  var p = String(k || "").split("-");
+  if(p.length < 2) return k || "—";
+  return MESI[(+p[1]) - 1] + " " + p[0];
+}
+function meseSpostato(k, n){
+  var p = String(k).split("-"), a = +p[0], m = (+p[1]) - 1 + n;
+  while(m < 0){ m += 12; a--; }
+  while(m > 11){ m -= 12; a++; }
+  return a + "-" + ("0"+(m+1)).slice(-2);
+}
+function meseChiuso(){ return meseSpostato(isoMese(oggi()), -1); }
+function dataBreve(iso){
+  var p = String(iso || "").split("-");
+  if(p.length < 3) return iso || "";
+  return (+p[2]) + " " + MESI[(+p[1]) - 1].slice(0,3) + ".";
+}
+function giorniFra(a, b){
+  var x = new Date(a + "T00:00:00"), y = new Date(b + "T00:00:00");
+  if(isNaN(x) || isNaN(y)) return 9999;
+  return Math.abs(Math.round((y - x) / 86400000));
+}
+/* nome ridotto all'osso, per confrontare ragioni sociali */
+function nk(s){
+  return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function avvisa(testo){
+  var a = document.getElementById("avviso");
+  a.textContent = testo; a.classList.add("su");
+  clearTimeout(avvisa._t);
+  avvisa._t = setTimeout(function(){ a.classList.remove("su"); }, 2600);
+}
+/* "1 casse" non si legge: uno ha la sua forma */
+function plur(n, uno, molti){ return n === 1 ? uno : n + " " + molti; }
+function cassaDi(k){
+  for(var i=0;i<D.casse.length;i++) if(D.casse[i].k === k) return D.casse[i];
+  return null;
+}
+function nomeAz(k){
+  for(var i=0;i<AZIENDE.length;i++) if(AZIENDE[i].k === k) return AZIENDE[i].e;
+  return k || "senza azienda";
+}
+
+/* ===================================================================
+   I DUE ARCHIVI VICINI
+   Stessa origine, quindi stesso localStorage: quello che Omar ha già
+   caricato in FluentFinance e in Recupero Crediti si legge, non si
+   ricarica. Se non ci sono (o sono di un'altra origine) l'app lavora
+   lo stesso con i file che le dai.
+   =================================================================== */
+
+function leggiLS(k){
+  try{ var s = window.localStorage.getItem(k); return s ? JSON.parse(s) : null; }
+  catch(e){ return null; }
+}
+function dash(){ var d = leggiLS(LS_DASH); return (d && d.companies) ? d : null; }
+function recupero(){ var r = leggiLS(LS_REC); return (r && typeof r === "object") ? r : null; }
+
+/* i movimenti di banca già caricati in FluentFinance */
+function bancaDaFF(){
+  var d = dash(), out = [];
+  if(!d) return out;
+  Object.keys(d.companies).forEach(function(az){
+    var b = d.companies[az] && d.companies[az].banca;
+    if(!b || !Array.isArray(b.mov)) return;
+    b.mov.forEach(function(m, i){
+      out.push({
+        id: "ff-" + nk(az) + "-" + (m.dv || m.dc) + "-" + i,
+        c: az === "NSA" ? "ban-nsa" : (az === "Sanitech" ? "ban-san" : "ban-coop"),
+        az: az, d: m.dv || m.dc, imp: r2(m.imp), desc: m.desc || "",
+        file: m.file || "", src: "ff"
+      });
+    });
+  });
+  return out;
+}
+/* le fatture emesse, una per una, dall'archivio di Recupero Crediti */
+function emesseDaRec(mese, az){
+  var r = recupero(), out = [];
+  if(!r) return out;
+  Object.keys(r).forEach(function(co){
+    if(az && co !== az) return;
+    if(!Array.isArray(r[co])) return;
+    r[co].forEach(function(cl){
+      (cl.inv || []).forEach(function(iv){
+        if(meseDi(iv.d) !== mese) return;
+        out.push({ num: iv.num || "", d: iv.d, cliente: cl.name || "",
+                   t: r2(iv.t), res: r2(iv.r), nc: !!iv.c, az: co,
+                   stato: cl.status || "" });
+      });
+    });
+  });
+  return out.sort(function(x,y){ return (x.d < y.d ? -1 : x.d > y.d ? 1 : 0); });
+}
+/* il totale delle emesse del mese secondo FluentFinance (ivato) */
+function emesseDaFF(mese, az){
+  var d = dash();
+  if(!d) return null;
+  var tot = null;
+  Object.keys(d.companies).forEach(function(co){
+    if(az && co !== az) return;
+    var mo = d.companies[co].months && d.companies[co].months[mese];
+    if(!mo || mo.emesseLordo == null) return;
+    tot = (tot || 0) + Number(mo.emesseLordo);
+  });
+  return tot == null ? null : r2(tot);
+}
+/* le fatture ricevute del mese: quelle col dettaglio e i totali per fornitore */
+function ricevuteDaFF(mese, az){
+  var d = dash(), docs = [], forn = [], tot = null;
+  if(!d) return {docs:docs, forn:forn, tot:tot};
+  Object.keys(d.companies).forEach(function(co){
+    if(az && co !== az) return;
+    var mo = d.companies[co].months && d.companies[co].months[mese];
+    if(!mo) return;
+    (mo.fattNonAss || []).forEach(function(f){
+      docs.push({ forn:f.forn, num:f.num, d:f.data, tot:r2(f.tot), az:co });
+    });
+    (mo.unassigned || []).forEach(function(u){
+      forn.push({ forn:u.forn, tot:r2(u.tot), az:co });
+      tot = (tot || 0) + Number(u.tot || 0);
+    });
+    Object.keys(mo.invoiceCosts || {}).forEach(function(k){
+      tot = (tot || 0) + Number(mo.invoiceCosts[k] || 0);
+    });
+  });
+  return {docs:docs, forn:forn, tot: tot == null ? null : r2(tot)};
+}
+
+/* ===================================================================
+   IL CALCOLO
+   =================================================================== */
+
+/* tutti i movimenti del mese e dell'azienda scelti, archivio locale
+   più quelli che FluentFinance ha già in casa */
+function movimenti(mese, az){
+  var visti = {}, out = [];
+  function metti(m){
+    if(!m.d || meseDi(m.d) !== mese) return;
+    if(az && (m.az || cassaAz(m.c)) !== az) return;
+    var k = m.c + "|" + m.d + "|" + r2(m.imp) + "|" + nk(m.desc).slice(0,40);
+    if(visti[k]) return;          /* la stessa riga letta da due parti */
+    visti[k] = 1;
+    out.push(m);
+  }
+  D.mov.forEach(metti);
+  bancaDaFF().forEach(metti);
+  return out.sort(function(x,y){ return (x.d < y.d ? -1 : x.d > y.d ? 1 : 0); });
+}
+function cassaAz(k){ var c = cassaDi(k); return c ? c.az : ""; }
+
+/* i giri interni fra una cassa e l'altra: stesso importo, segno opposto,
+   casse diverse, a pochi giorni di distanza. Non sono né entrate né
+   uscite per l'azienda, e non devono avere nessuna fattura dietro. */
+function trovaTrasferimenti(mov){
+  var usati = {};
+  mov.forEach(function(a){
+    if(usati[a.id] || D.segni[a.id] === "ok") return;
+    if(a.imp <= 0) return;
+    for(var i=0;i<mov.length;i++){
+      var b = mov[i];
+      if(b === a || usati[b.id] || b.imp >= 0) continue;
+      if(b.c === a.c) continue;
+      if(Math.abs(Math.abs(b.imp) - a.imp) > 0.01) continue;
+      if(giorniFra(a.d, b.d) > 5) continue;
+      usati[a.id] = b.id; usati[b.id] = a.id;
+      break;
+    }
+  });
+  /* quello che Omar ha segnato a mano vince sempre */
+  mov.forEach(function(m){
+    if(D.segni[m.id] === "trasf") usati[m.id] = usati[m.id] || "mano";
+    if(D.segni[m.id] === "ok") delete usati[m.id];
+  });
+  return usati;
+}
+
+function saldoKey(mese, c){ return mese + "|" + c; }
+function saldo(mese, c){ return D.saldi[saldoKey(mese, c)] || {}; }
+
+function conti(mese, az){
+  var mov = movimenti(mese, az);
+  var trasf = trovaTrasferimenti(mov);
+  var righe = [], scartoTot = 0, senzaFin = 0;
+
+  D.casse.forEach(function(c){
+    if(az && c.az && c.az !== az) return;
+    var suoi = mov.filter(function(m){ return m.c === c.k; });
+    if(!suoi.length && !D.saldi[saldoKey(mese, c.k)]) return;   /* cassa muta: non la elenco */
+    var ent = 0, usc = 0;
+    suoi.forEach(function(m){ if(m.imp > 0) ent += m.imp; else usc += -m.imp; });
+    var s = saldo(mese, c.k);
+    var ini = (s.ini == null ? iniziale(mese, c.k) : s.ini);
+    var atteso = (ini == null) ? null : r2(ini + ent - usc);
+    var scarto = (atteso == null || s.fin == null) ? null : r2(s.fin - atteso);
+    if(scarto != null) scartoTot += scarto;
+    if(s.fin == null) senzaFin++;
+    righe.push({ c:c, n:suoi.length, ent:r2(ent), usc:r2(usc),
+                 ini:ini, iniAuto:(s.ini == null && ini != null),
+                 fin:(s.fin == null ? null : r2(s.fin)),
+                 atteso:atteso, scarto:scarto, mov:suoi });
+  });
+
+  var fuori = mov.filter(function(m){ return !trasf[m.id]; });
+  return {
+    mese:mese, az:az, mov:mov, trasf:trasf, righe:righe,
+    entrate: r2(fuori.filter(function(m){ return m.imp > 0; }).reduce(function(a,m){ return a + m.imp; }, 0)),
+    uscite:  r2(fuori.filter(function(m){ return m.imp < 0; }).reduce(function(a,m){ return a - m.imp; }, 0)),
+    scartoTot: r2(scartoTot),
+    senzaFin: senzaFin,
+    fuoriSoglia: righe.filter(function(r){ return r.scarto != null && Math.abs(r.scarto) >= D.soglia; })
+  };
+}
+/* il saldo iniziale, se non è scritto, è quello finale del mese prima */
+function iniziale(mese, c){
+  var p = saldo(meseSpostato(mese, -1), c);
+  return p.fin == null ? null : r2(p.fin);
+}
+
+/* ---------- l'incrocio con le fatture ---------- */
+
+/* abbina ogni entrata a una fattura emessa dello stesso importo */
+function incrocioEntrate(C){
+  var fat = emesseDaRec(C.mese, C.az).filter(function(f){ return !f.nc; });
+  var ent = C.mov.filter(function(m){ return m.imp > 0 && !C.trasf[m.id]; });
+  var presa = {}, coppie = [], soli = [];
+  ent.forEach(function(m){
+    var best = -1, bestP = -1;
+    fat.forEach(function(f, i){
+      if(presa[i]) return;
+      if(Math.abs(f.t - m.imp) > 1) return;
+      var p = 1;
+      if(nk(m.desc).indexOf(nk(f.cliente).slice(0,10)) >= 0 && nk(f.cliente).length > 5) p += 2;
+      if(f.num && nk(m.desc).indexOf(nk(f.num)) >= 0) p += 3;
+      if(p > bestP){ bestP = p; best = i; }
+    });
+    if(best >= 0){ presa[best] = 1; coppie.push({m:m, f:fat[best]}); }
+    else soli.push(m);
+  });
+  var fatSole = fat.filter(function(f, i){ return !presa[i]; });
+  return {
+    fatture: fat, coppie: coppie,
+    entrateSenza: soli.filter(function(m){ return m.imp >= D.soglia; }),
+    entrateSotto: soli.filter(function(m){ return m.imp < D.soglia; }),
+    /* una fattura già saldata di cui non si trova l'incasso: o l'incasso
+       non è stato registrato, o è arrivato in un altro mese */
+    saldateSenzaIncasso: fatSole.filter(function(f){ return f.res <= 0.01 && Math.abs(f.t) >= D.soglia; }),
+    ancoraAperte: fatSole.filter(function(f){ return f.res > 0.01; })
+  };
+}
+/* abbina ogni uscita a una fattura ricevuta dello stesso importo */
+function incrocioUscite(C){
+  var R = ricevuteDaFF(C.mese, C.az);
+  var usc = C.mov.filter(function(m){ return m.imp < 0 && !C.trasf[m.id]; });
+  var presa = {}, coppie = [], soli = [];
+  usc.forEach(function(m){
+    var imp = -m.imp, best = -1, bestP = -1;
+    R.docs.forEach(function(f, i){
+      if(presa[i]) return;
+      if(Math.abs(f.tot - imp) > 1) return;
+      var p = 1;
+      if(nk(m.desc).indexOf(nk(f.forn).slice(0,8)) >= 0 && nk(f.forn).length > 4) p += 2;
+      if(p > bestP){ bestP = p; best = i; }
+    });
+    if(best >= 0){ presa[best] = 1; coppie.push({m:m, f:R.docs[best]}); }
+    else soli.push(m);
+  });
+  return {
+    docs: R.docs, forn: R.forn, totRicevute: R.tot, coppie: coppie,
+    usciteSenza: soli.filter(function(m){ return -m.imp >= D.soglia; }),
+    usciteSotto: soli.filter(function(m){ return -m.imp < D.soglia; }),
+    docsSenza: R.docs.filter(function(f, i){ return !presa[i] && Math.abs(f.tot) >= D.soglia; })
+  };
+}
+
+/* quanti motivi di allarme ha questo mese */
+function allarmi(C){
+  var n = C.fuoriSoglia.length + C.senzaFin;
+  var e = incrocioEntrate(C), u = incrocioUscite(C);
+  return { n: n + e.entrateSenza.length + u.usciteSenza.length,
+           casse: C.fuoriSoglia.length, senzaFin: C.senzaFin,
+           ent: e.entrateSenza.length, usc: u.usciteSenza.length };
+}
+
+/* ===================================================================
+   LA CONFERMA DEL GIORNO 1
+   =================================================================== */
+
+function statoConferma(m){ return (D.conferme[m] || {}).stato || ""; }
+function daConfermare(){
+  var m = meseChiuso();
+  return statoConferma(m) === "ok" ? null : m;
+}
+function confermaHTML(){
+  var m = daConfermare();
+  if(!m) return "";
+  var rinviata = statoConferma(m) === "rinviata";
+  var h = '<div class="verdetto att" id="gate">';
+  h += '<p class="eti">' + (rinviata ? "te lo ricordo ancora" : "è il momento del controllo") + '</p>';
+  h += '<h2 class="cap">' + nomeMeseKey(m) + " è chiuso: posso procedere?</h2>";
+  h += '<p>Prima aggiorna la prima nota a mano — banca da RelaxBanking, cassa dalle chat «prima nota» — ' +
+       'e carica gli estratti conto del mese. Quando hai finito premi qui sotto: da quel momento considero ' +
+       'i dati completi e ogni scarto che trovo è un ammanco vero, non un documento che manca.</p>';
+  h += '<div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:14px">';
+  h += '<button class="btn primario grande" data-az="conferma" data-m="' + m + '">Ho aggiornato la prima nota — procedi</button>';
+  h += '<button class="btn grande" data-az="rinvia" data-m="' + m + '">Non ancora, ricordamelo</button>';
+  h += '</div></div>';
+  return h;
+}
+
+/* ===================================================================
+   LE VISTE
+   =================================================================== */
+
+var V = { tab:"pan", m: meseChiuso(), az:"" };
+
+function pillaScarto(s){
+  if(s == null) return '<span class="tag att">saldo finale da scrivere</span>';
+  if(Math.abs(s) < D.soglia) return '<span class="tag ok">quadra</span>';
+  return '<span class="tag no">' + (s < 0 ? "ammanco" : "eccesso") + "</span>";
+}
+
+function vistaPan(){
+  var C = conti(V.m, V.az), A = allarmi(C);
+  var h = confermaHTML();
+
+  /* il verdetto */
+  var classe = "ok", eti = "il mese torna", tit, testo;
+  if(!C.righe.length){
+    classe = "att"; eti = "non c'è niente da controllare";
+    tit = "Nessun movimento per " + nomeMeseKey(V.m);
+    testo = "Carica gli estratti conto e le esportazioni delle casse dalla scheda «Carica i dati», " +
+            "oppure aprili prima in FluentFinance: se i movimenti della banca stanno già lì, li leggo da solo.";
+  }else if(C.fuoriSoglia.length){
+    classe = "no"; eti = "qualcosa non torna";
+    tit = C.fuoriSoglia.length === 1 ? "Una cassa non quadra" : C.fuoriSoglia.length + " casse non quadrano";
+    testo = "Differenza complessiva fra quello che dovrebbe esserci e quello che c'è: " +
+            "<b>" + eurFirma(C.scartoTot) + "</b>. Sotto, la cassa per cassa; nella scheda Movimenti ci sono " +
+            "le righe su cui guardare.";
+  }else if(C.senzaFin){
+    classe = "att"; eti = "manca un dato";
+    tit = C.senzaFin === 1 ? "Una cassa non ha il saldo finale" : C.senzaFin + " casse non hanno il saldo finale";
+    /* il numero sta nel titolo: qui si spiega che cosa manca, non quante */
+    testo = "Senza il saldo di arrivo non posso dire se torna: un dato che manca non è uno zero. " +
+            "Scrivilo in «Casse e saldi», lo trovi in fondo all'estratto conto.";
+  }else if(A.ent || A.usc){
+    classe = "att"; eti = "le casse tornano, ma";
+    tit = "Tutte le casse quadrano";
+    testo = "Resta" + (A.ent + A.usc === 1 ? " un movimento sopra " : "no " + (A.ent + A.usc) + " movimenti sopra ") +
+            eur(D.soglia) + " senza una fattura che lo spieghi. Non è un ammanco — i soldi ci sono — " +
+            "ma vale la pena guardar" + (A.ent + A.usc === 1 ? "lo" : "li") + ".";
+  }else{
+    tit = "Tutto torna";
+    testo = "Ogni cassa chiude con il saldo che deve avere, e ogni movimento sopra " + eur(D.soglia) +
+            " ha un documento dietro. Per " + nomeMeseKey(V.m) + " non ho trovato niente fuori posto.";
+  }
+  h += '<div class="verdetto ' + classe + '"><p class="eti">' + eti + "</p>" +
+       "<h2>" + tit + "</h2><p>" + testo + "</p></div>";
+
+  /* le tessere */
+  h += '<div class="griglia" style="margin-bottom:18px">';
+  h += tess("Entrate del mese", eur(C.entrate), C.mov.filter(function(m){ return m.imp>0 && !C.trasf[m.id]; }).length + " movimenti", "");
+  h += tess("Uscite del mese", eur(C.uscite), C.mov.filter(function(m){ return m.imp<0 && !C.trasf[m.id]; }).length + " movimenti", "");
+  h += tess("Saldo del mese", eurFirma(r2(C.entrate - C.uscite)), "entrate meno uscite", C.entrate - C.uscite >= 0 ? "ok" : "");
+  h += tess("Scarto complessivo", C.righe.some(function(r){ return r.scarto != null; }) ? eurFirma(C.scartoTot) : "—",
+            C.senzaFin ? plur(C.senzaFin, "una cassa senza saldo finale", "casse senza saldo finale")
+                       : "fra atteso e dichiarato",
+            C.fuoriSoglia.length ? "no" : (C.senzaFin ? "att" : "ok"));
+  h += "</div>";
+
+  /* cassa per cassa */
+  h += '<div class="riquadro"><div class="riquadro-testa"><h2>Cassa per cassa</h2>' +
+       '<span class="nota-riquadro">saldo di partenza + entrate − uscite = saldo di arrivo</span>' +
+       '<div class="destra"><button class="btn piccolo" data-az="vai" data-v="casse">Scrivi i saldi</button></div></div>';
+  if(!C.righe.length){
+    h += '<div class="vuoto"><strong>Nessuna cassa con movimenti</strong>Carica i dati del mese.</div>';
+  }else{
+    h += '<div class="scorri"><table><thead><tr><th>Cassa</th><th class="n">Partenza</th>' +
+         '<th class="n">Entrate</th><th class="n">Uscite</th><th class="n">Dovrebbe esserci</th>' +
+         '<th class="n">C&#39;è</th><th class="n">Scarto</th><th></th></tr></thead><tbody>';
+    C.righe.forEach(function(r){
+      var cl = (r.scarto != null && Math.abs(r.scarto) >= D.soglia) ? "rosso" : (r.fin == null ? "ambra" : "");
+      h += '<tr class="' + cl + '"><td><b>' + esc(r.c.e) + "</b>" +
+           (r.c.az ? ' <span class="tag">' + esc(nomeAz(r.c.az)) + "</span>" : "") + "</td>";
+      h += '<td class="n">' + eur(r.ini) + (r.iniAuto ? ' <span class="tag">riportato</span>' : "") + "</td>";
+      h += '<td class="n pos">' + eur(r.ent) + "</td>";
+      h += '<td class="n neg">' + eur(r.usc) + "</td>";
+      h += '<td class="n">' + eur(r.atteso) + "</td>";
+      h += '<td class="n">' + eur(r.fin) + "</td>";
+      h += '<td class="n">' + (r.scarto == null ? "—" : "<b>" + eurFirma(r.scarto) + "</b>") + "</td>";
+      h += "<td>" + pillaScarto(r.scarto) + "</td></tr>";
+    });
+    h += "</tbody></table></div>";
+  }
+  h += "</div>";
+
+  /* cosa resta da guardare */
+  var e = incrocioEntrate(C), u = incrocioUscite(C);
+  h += '<div class="riquadro"><div class="riquadro-testa"><h2>Cosa resta da guardare</h2>' +
+       '<span class="nota-riquadro">sotto ' + eur(D.soglia) + " non ti disturbo</span></div>";
+  h += '<div class="riquadro-corpo"><div class="griglia">';
+  h += tess("Entrate senza fattura", e.entrateSenza.length, "soldi arrivati, nessun documento", e.entrateSenza.length ? "att" : "ok");
+  h += tess("Uscite senza fattura", u.usciteSenza.length, "soldi usciti, nessun documento", u.usciteSenza.length ? "att" : "ok");
+  h += tess("Fatture saldate senza incasso", e.saldateSenzaIncasso.length, "risultano pagate ma non le vedo", e.saldateSenzaIncasso.length ? "att" : "ok");
+  h += tess("Fatture ricevute non pagate", u.docsSenza.length, "o pagate e non registrate", u.docsSenza.length ? "att" : "ok");
+  h += "</div>";
+  h += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
+       '<button class="btn piccolo" data-az="vai" data-v="ent">Apri entrate e fatture</button>' +
+       '<button class="btn piccolo" data-az="vai" data-v="usc">Apri uscite e fatture</button>' +
+       '<button class="btn piccolo" data-az="vai" data-v="mov">Tutti i movimenti</button></div>';
+  h += "</div></div>";
+
+  if(statoConferma(V.m) === "ok"){
+    h += '<p class="nota-riquadro" style="text-align:center">' + nomeMeseKey(V.m).charAt(0).toUpperCase() +
+         nomeMeseKey(V.m).slice(1) + " l&#39;hai confermato il " +
+         esc(((D.conferme[V.m] || {}).quando || "").slice(0,10)) +
+         '. <button class="btn piccolo fantasma" data-az="riapri" data-m="' + V.m + '">Rifai il controllo</button></p>';
+  }
+  return h;
+}
+function tess(et, vl, sub, cl){
+  return '<div class="tess ' + (cl || "") + '"><div class="et">' + esc(et) + "</div>" +
+         '<div class="vl">' + vl + "</div>" +
+         (sub ? '<div class="sub">' + esc(sub) + "</div>" : "") + "</div>";
+}
+
+function vistaCasse(){
+  var C = conti(V.m, V.az);
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h2>Casse e saldi</h2>' +
+    '<span class="nota-riquadro cap">' + nomeMeseKey(V.m) + "</span></div>" +
+    '<div class="riquadro-corpo"><p class="nota-riquadro">' +
+    "Il saldo di partenza si riporta da solo dal mese prima, quando c&#39;è. Il saldo di arrivo lo prendi " +
+    "dall&#39;ultima riga dell&#39;estratto conto, o lo conti nella cassettina. Finché non lo scrivi non dico " +
+    "che la cassa quadra: un dato che manca non è uno zero.</p></div>";
+  h += '<div class="scorri"><table><thead><tr><th>Cassa</th><th>Azienda</th>' +
+       '<th class="n">Partenza <span class="tag ok">modificabile</span></th>' +
+       '<th class="n">Movimenti</th><th class="n">Dovrebbe esserci</th>' +
+       '<th class="n">Arrivo <span class="tag ok">modificabile</span></th>' +
+       '<th class="n">Scarto</th></tr></thead><tbody>';
+  D.casse.forEach(function(c){
+    if(V.az && c.az && c.az !== V.az) return;
+    var r = null;
+    C.righe.forEach(function(x){ if(x.c.k === c.k) r = x; });
+    var s = saldo(V.m, c.k);
+    var ini = s.ini == null ? iniziale(V.m, c.k) : s.ini;
+    var ent = r ? r.ent : 0, usc = r ? r.usc : 0;
+    var atteso = ini == null ? null : r2(ini + ent - usc);
+    var scarto = (atteso == null || s.fin == null) ? null : r2(s.fin - atteso);
+    var cl = (scarto != null && Math.abs(scarto) >= D.soglia) ? "rosso" : "";
+    h += '<tr class="' + cl + '" data-riga="' + esc(c.k) + '"><td><b>' + esc(c.e) + "</b>" +
+         (c.n ? '<div class="nota-riquadro">' + c.n + "</div>" : "") + "</td>";
+    h += "<td>" + (c.az ? esc(nomeAz(c.az)) : '<span class="tag">la porta il movimento</span>') + "</td>";
+    h += '<td class="n"><input class="saldo" type="text" inputmode="decimal" data-az="s-ini" data-c="' +
+         esc(c.k) + '" value="' + (s.ini == null ? "" : nf(s.ini)) + '" placeholder="' +
+         (ini == null ? "scrivilo" : nf(ini) + " (riportato)") + '"></td>';
+    h += '<td class="n">' + (r ? r.n : 0) + "<div class=\"nota-riquadro\">" +
+         '<span class="pos">+' + nf(ent) + "</span> · <span class=\"neg\">−" + nf(usc) + "</span></div></td>";
+    h += '<td class="n" data-cella="atteso">' + eur(atteso) + "</td>";
+    h += '<td class="n"><input class="saldo" type="text" inputmode="decimal" data-az="s-fin" data-c="' +
+         esc(c.k) + '" value="' + (s.fin == null ? "" : nf(s.fin)) + '" placeholder="dall&#39;estratto"></td>';
+    h += '<td class="n" data-cella="scarto">' + (scarto == null ? "—" : "<b>" + eurFirma(scarto) + "</b>") + "</td></tr>";
+  });
+  h += "</tbody></table></div></div>";
+
+  h += '<div class="riquadro"><div class="riquadro-testa"><h3>Quando ti devo disturbare</h3></div>' +
+    '<div class="riquadro-corpo"><label class="etich">Soglia: sotto questa differenza non segnalo niente' +
+    ' <span class="mo">modificabile</span></label>' +
+    '<div style="display:flex;gap:10px;align-items:center;max-width:320px">' +
+    '<input type="text" inputmode="decimal" class="saldo" data-az="soglia" value="' + nf(D.soglia) + '">' +
+    '<span class="nota-riquadro">euro</span></div>' +
+    '<p class="nota-riquadro" style="margin-top:10px">Vale per gli scarti delle casse e per i movimenti ' +
+    "senza documento. Gli arrotondamenti di pochi euro restano fuori dai conti che ti mostro.</p></div></div>";
+  return h;
+}
+
+/* Scrivere un saldo NON deve rifare la pagina: il campo che stai
+   scrivendo verrebbe distrutto a meta' e il valore si perderebbe
+   (succede davvero: si passa da un campo all'altro col tabulatore).
+   Qui si toccano solo le due celle calcolate di quella riga. */
+function aggiornaRigaCassa(k){
+  var tr = document.querySelector('[data-riga="' + k + '"]');
+  if(!tr) return;
+  var C = conti(V.m, V.az), r = null;
+  C.righe.forEach(function(x){ if(x.c.k === k) r = x; });
+  var s = saldo(V.m, k);
+  var ini = s.ini == null ? iniziale(V.m, k) : s.ini;
+  var ent = r ? r.ent : 0, usc = r ? r.usc : 0;
+  var atteso = ini == null ? null : r2(ini + ent - usc);
+  var scarto = (atteso == null || s.fin == null) ? null : r2(s.fin - atteso);
+  var ca = tr.querySelector('[data-cella="atteso"]');
+  var cs = tr.querySelector('[data-cella="scarto"]');
+  if(ca) ca.innerHTML = eur(atteso);
+  if(cs) cs.innerHTML = (scarto == null ? "\u2014" : "<b>" + eurFirma(scarto) + "</b>");
+  tr.className = (scarto != null && Math.abs(scarto) >= D.soglia) ? "rosso" : "";
+  disegnaContatori();
+}
+
+function vistaMov(){
+  var C = conti(V.m, V.az);
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h2>Movimenti di ' +
+    '<span class="cap">' + nomeMeseKey(V.m) + "</span></h2>" +
+    '<span class="nota-riquadro">' + C.mov.length + " righe · " +
+    Object.keys(C.trasf).length + " sono giri interni fra le casse</span></div>";
+  if(!C.mov.length){
+    h += '<div class="vuoto"><strong>Nessun movimento in questo mese</strong>' +
+         "Caricali dalla scheda «Carica i dati».</div></div>";
+    return h;
+  }
+  h += '<div class="riquadro-corpo"><p class="nota-riquadro">' +
+    "I <b>giri interni</b> sono le coppie che ho trovato da solo: stesso importo, segno opposto, due casse " +
+    "diverse a pochi giorni di distanza — un versamento, un prelievo, un giroconto. Non sono né entrate né " +
+    "uscite per l&#39;azienda e non devono avere nessuna fattura dietro. Se ne ho marcato uno per sbaglio, " +
+    "rimettilo fra i movimenti veri con il pulsante.</p></div>";
+  h += '<div class="scorri alto"><table><thead><tr><th>Data</th><th>Cassa</th><th>Causale</th>' +
+       '<th class="n">Importo</th><th>Cosa è</th><th></th></tr></thead><tbody>';
+  C.mov.forEach(function(m){
+    var c = cassaDi(m.c);
+    var t = C.trasf[m.id];
+    h += "<tr><td>" + esc(dataBreve(m.d)) + "</td>";
+    h += "<td>" + esc(c ? c.e : m.c) + (m.az ? ' <span class="tag">' + esc(nomeAz(m.az)) + "</span>" : "") + "</td>";
+    h += "<td>" + esc((m.desc || "").slice(0,90)) +
+         (m.src === "ff" ? ' <span class="tag blu">da FluentFinance</span>' : "") + "</td>";
+    h += '<td class="n ' + (m.imp > 0 ? "pos" : "neg") + '">' + eurFirma(m.imp) + "</td>";
+    h += "<td>" + (t ? '<span class="tag blu">giro interno</span>' :
+                       (m.imp > 0 ? '<span class="tag">entrata</span>' : '<span class="tag">uscita</span>')) + "</td>";
+    h += '<td><button class="btn piccolo fantasma" data-az="segna" data-id="' + esc(m.id) +
+         '" data-tr="' + (t ? "1" : "0") + '">' +
+         (t ? "È un movimento vero" : "È un giro interno") + "</button></td></tr>";
+  });
+  h += "</tbody></table></div></div>";
+  return h;
+}
+
+function vistaEnt(){
+  var C = conti(V.m, V.az), e = incrocioEntrate(C);
+  var totFat = e.fatture.reduce(function(a,f){ return a + f.t; }, 0);
+  var ffTot = emesseDaFF(V.m, V.az);
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h2>Entrate e fatture emesse</h2>' +
+    '<span class="nota-riquadro cap">' + nomeMeseKey(V.m) + "</span></div>" +
+    '<div class="riquadro-corpo"><p class="nota-riquadro">' +
+    "Le fatture le leggo dall&#39;archivio di <b>Recupero Crediti</b>, una per una, con il residuo. " +
+    "Il confronto fra il totale incassato e il totale fatturato <b>non deve tornare</b>: una fattura di " +
+    "novembre si incassa a dicembre o più tardi. Quello che conta sono le due colonne in fondo.</p>";
+  h += '<div class="griglia" style="margin-top:14px">';
+  h += tess("Incassato nel mese", eur(C.entrate), e.coppie.length + " entrate abbinate a una fattura", "");
+  h += tess("Fatturato nel mese", e.fatture.length ? eur(r2(totFat)) : (ffTot == null ? "—" : eur(ffTot)),
+            e.fatture.length ? e.fatture.length + " fatture da Recupero Crediti" :
+            (ffTot == null ? "nessun archivio fatture trovato" : "totale da FluentFinance"), "");
+  h += tess("Entrate senza fattura", e.entrateSenza.length, "sopra " + eur(D.soglia), e.entrateSenza.length ? "att" : "ok");
+  h += tess("Fatture saldate che non vedo", e.saldateSenzaIncasso.length, "risultano pagate", e.saldateSenzaIncasso.length ? "att" : "ok");
+  h += "</div></div></div>";
+
+  h += elencoMov("Entrate senza una fattura che le spieghi", e.entrateSenza,
+    "Soldi arrivati di cui non trovo il documento. Può essere un incasso di una fattura vecchia, " +
+    "un rimborso, un versamento da un&#39;altra cassa che non ho riconosciuto, o una fattura mai emessa.",
+    C);
+
+  h += '<div class="riquadro"><div class="riquadro-testa"><h3>Fatture che risultano saldate ma di cui non vedo l&#39;incasso</h3>' +
+    '<span class="nota-riquadro">' + e.saldateSenzaIncasso.length + "</span></div>";
+  if(!e.saldateSenzaIncasso.length){
+    h += '<div class="vuoto">Nessuna: ogni fattura saldata del mese ha il suo incasso.</div></div>';
+  }else{
+    h += '<div class="riquadro-corpo"><p class="nota-riquadro">In Recupero Crediti hanno residuo zero, ' +
+      "ma fra i movimenti del mese non c&#39;è un&#39;entrata dello stesso importo. O l&#39;incasso è arrivato " +
+      "in un altro mese, o è entrato in una cassa che non hai ancora caricato.</p></div>";
+    h += '<div class="scorri"><table><thead><tr><th>Data</th><th>Numero</th><th>Cliente</th>' +
+         '<th class="n">Totale</th><th>Azienda</th></tr></thead><tbody>';
+    e.saldateSenzaIncasso.forEach(function(f){
+      h += "<tr><td>" + esc(dataBreve(f.d)) + "</td><td>" + esc(f.num) + "</td><td>" + esc(f.cliente) +
+           '</td><td class="n">' + eur(f.t) + "</td><td>" + esc(nomeAz(f.az)) + "</td></tr>";
+    });
+    h += "</tbody></table></div></div>";
+  }
+
+  if(e.ancoraAperte.length){
+    h += '<div class="riquadro"><div class="riquadro-testa"><h3>Fatture del mese ancora aperte</h3>' +
+      '<span class="nota-riquadro">' + e.ancoraAperte.length + " · le segue Recupero Crediti</span></div>" +
+      '<div class="riquadro-corpo"><p class="nota-riquadro">Non sono un problema di quadratura: sono crediti. ' +
+      "Le elenco solo perché spiegano la differenza fra fatturato e incassato: <b>" +
+      eur(r2(e.ancoraAperte.reduce(function(a,f){ return a + f.res; }, 0))) + "</b> di residuo.</p></div></div>";
+  }
+  return h;
+}
+
+function vistaUsc(){
+  var C = conti(V.m, V.az), u = incrocioUscite(C);
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h2>Uscite e fatture ricevute</h2>' +
+    '<span class="nota-riquadro cap">' + nomeMeseKey(V.m) + "</span></div>" +
+    '<div class="riquadro-corpo"><p class="nota-riquadro">' +
+    "Le fatture ricevute le leggo dall&#39;archivio di <b>FluentFinance</b>, dal mese " +
+    "corrispondente. Anche qui il totale non deve tornare al centesimo: i fornitori si pagano " +
+    "a trenta o sessanta giorni.</p>";
+  h += '<div class="griglia" style="margin-top:14px">';
+  h += tess("Pagato nel mese", eur(C.uscite), u.coppie.length + " uscite abbinate a una fattura", "");
+  h += tess("Fatture ricevute", u.totRicevute == null ? "—" : eur(u.totRicevute),
+            u.docs.length ? u.docs.length + " con il dettaglio" : "totale da FluentFinance", "");
+  h += tess("Uscite senza fattura", u.usciteSenza.length, "sopra " + eur(D.soglia), u.usciteSenza.length ? "att" : "ok");
+  h += tess("Fatture che non vedo pagate", u.docsSenza.length, "o pagate in un altro mese", u.docsSenza.length ? "att" : "ok");
+  h += "</div></div></div>";
+
+  h += elencoMov("Uscite senza una fattura che le spieghi", u.usciteSenza,
+    "Soldi usciti di cui non trovo il documento. Possono essere stipendi, F24, rate, " +
+    "o una fattura d&#39;acquisto che non hai ancora caricato in FluentFinance.", C);
+
+  h += '<div class="riquadro"><div class="riquadro-testa"><h3>Fatture ricevute di cui non vedo il pagamento</h3>' +
+    '<span class="nota-riquadro">' + u.docsSenza.length + "</span></div>";
+  if(!u.docsSenza.length){
+    h += '<div class="vuoto">Nessuna, o FluentFinance non ha il dettaglio delle ricevute per questo mese.</div></div>';
+  }else{
+    h += '<div class="scorri"><table><thead><tr><th>Data</th><th>Fornitore</th><th>Numero</th>' +
+         '<th class="n">Totale</th><th>Azienda</th></tr></thead><tbody>';
+    u.docsSenza.forEach(function(f){
+      h += "<tr><td>" + esc(dataBreve(f.d)) + "</td><td>" + esc(f.forn) + "</td><td>" + esc(f.num) +
+           '</td><td class="n">' + eur(f.tot) + "</td><td>" + esc(nomeAz(f.az)) + "</td></tr>";
+    });
+    h += "</tbody></table></div></div>";
+  }
+  return h;
+}
+
+function elencoMov(titolo, righe, spiega, C){
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h3>' + titolo + "</h3>" +
+    '<span class="nota-riquadro">' + righe.length + "</span></div>";
+  if(!righe.length){
+    h += '<div class="vuoto">Nessuno sopra ' + eur(D.soglia) + ".</div></div>";
+    return h;
+  }
+  h += '<div class="riquadro-corpo"><p class="nota-riquadro">' + spiega + "</p></div>";
+  h += '<div class="scorri"><table><thead><tr><th>Data</th><th>Cassa</th><th>Causale</th>' +
+       '<th class="n">Importo</th><th></th></tr></thead><tbody>';
+  righe.forEach(function(m){
+    var c = cassaDi(m.c);
+    h += "<tr><td>" + esc(dataBreve(m.d)) + "</td><td>" + esc(c ? c.e : m.c) + "</td>";
+    h += "<td>" + esc((m.desc || "").slice(0,90)) + "</td>";
+    h += '<td class="n ' + (m.imp > 0 ? "pos" : "neg") + '">' + eurFirma(m.imp) + "</td>";
+    h += '<td><button class="btn piccolo fantasma" data-az="segna" data-id="' + esc(m.id) +
+         '" data-tr="0">È un giro interno</button></td></tr>';
+  });
+  h += "</tbody></table></div></div>";
+  return h;
+}
+
+function vistaCar(){
+  var ff = dash(), rec = recupero();
+  var nBan = bancaDaFF().length;
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h2>Quello che leggo da solo</h2></div>' +
+    '<div class="riquadro-corpo"><p class="nota-riquadro">Le app Fluent stanno tutte sullo stesso indirizzo, ' +
+    "quindi dividono lo stesso archivio del browser: quello che hai già caricato di là non va ricaricato qui.</p>";
+  h += '<div class="griglia" style="margin-top:14px">';
+  h += tess("FluentFinance", ff ? "collegato" : "non trovato",
+            ff ? nBan + " movimenti di banca · fatture emesse e ricevute" :
+                 "apri FluentFinance e carica i dati, poi torna qui", ff ? "ok" : "att");
+  h += tess("Recupero Crediti", rec ? "collegato" : "non trovato",
+            rec ? Object.keys(rec).length + " aziende con le fatture emesse" :
+                  "serve per abbinare gli incassi alle fatture", rec ? "ok" : "att");
+  h += "</div></div></div>";
+
+  h += '<div class="riquadro"><div class="riquadro-testa"><h2>Quello che carichi tu</h2>' +
+    '<span class="nota-riquadro">un riquadro per cassa</span></div>' +
+    '<div class="riquadro-corpo"><p class="nota-riquadro">Trascina il file nel riquadro della cassa giusta. ' +
+    "Riconosco da solo le colonne di data, importo e causale, l&#39;estratto conto della banca, " +
+    "l&#39;esportazione della Filiera Contanti e i CSV di SumUp e Vivid. " +
+    "Lo stesso file ricaricato sostituisce le sue righe, non le somma.</p>";
+  h += '<div class="griglia-drop" style="margin-top:14px">';
+  D.casse.forEach(function(c){
+    var mesi = {};
+    D.mov.forEach(function(m){ if(m.c === c.k) mesi[meseDi(m.d)] = (mesi[meseDi(m.d)] || 0) + 1; });
+    var n = D.mov.filter(function(m){ return m.c === c.k; }).length;
+    var qui = mesi[V.m] || 0;
+    h += '<div class="drop' + (qui ? " pieno" : "") + '" data-az="drop" data-c="' + esc(c.k) + '">' +
+         "<b>" + esc(c.e) + "</b>" +
+         "<small>" + (qui ? qui + " righe in " + nomeMeseKey(V.m) : "nessuna riga in questo mese") +
+         (n ? " · " + n + " in tutto" : "") + "</small>" +
+         '<small style="margin-top:6px">' + c.n + "</small></div>";
+  });
+  h += "</div></div></div>";
+
+  var fls = Object.keys(D.files);
+  h += '<div class="riquadro"><div class="riquadro-testa"><h3>File caricati</h3>' +
+       '<span class="nota-riquadro">' + fls.length + "</span></div>";
+  if(!fls.length){
+    h += '<div class="vuoto">Ancora nessuno.</div></div>';
+  }else{
+    h += '<div class="scorri"><table><thead><tr><th>File</th><th>Cassa</th><th class="n">Righe</th>' +
+         "<th>Caricato</th><th></th></tr></thead><tbody>";
+    fls.sort(function(a,b){ return (D.files[b].at || 0) - (D.files[a].at || 0); }).forEach(function(n){
+      var f = D.files[n], c = cassaDi(f.cassa);
+      h += "<tr><td>" + esc(n) + "</td><td>" + esc(c ? c.e : f.cassa) + '</td><td class="n">' + f.n + "</td>";
+      h += "<td>" + esc(new Date(f.at).toLocaleDateString("it-IT")) + "</td>";
+      h += '<td><button class="btn piccolo pericolo" data-az="togli-file" data-f="' + esc(n) +
+           '">Togli</button></td></tr>';
+    });
+    h += "</tbody></table></div></div>";
+  }
+  return h;
+}
+
+function vistaArc(){
+  var h = '<div class="riquadro"><div class="riquadro-testa"><h2>Gli ultimi dodici mesi</h2>' +
+    '<span class="nota-riquadro">lo scarto di ogni mese e se l&#39;hai confermato</span></div>';
+  h += '<div class="scorri"><table><thead><tr><th>Mese</th><th class="n">Entrate</th><th class="n">Uscite</th>' +
+       '<th class="n">Scarto</th><th>Casse</th><th>Controllo</th><th></th></tr></thead><tbody>';
+  var m = isoMese(oggi());
+  for(var i=0;i<12;i++){
+    var k = meseSpostato(m, -i);
+    var C = conti(k, V.az);
+    var st = statoConferma(k);
+    var cl = C.fuoriSoglia.length ? "rosso" : "";
+    h += '<tr class="' + cl + '"><td class="cap">' + nomeMeseKey(k) +
+         (k === V.m ? ' <span class="tag blu">aperto</span>' : "") + "</td>";
+    h += '<td class="n">' + (C.mov.length ? eur(C.entrate) : "—") + "</td>";
+    h += '<td class="n">' + (C.mov.length ? eur(C.uscite) : "—") + "</td>";
+    h += '<td class="n">' + (C.righe.some(function(r){ return r.scarto != null; }) ? eurFirma(C.scartoTot) : "—") + "</td>";
+    h += "<td>" + (C.righe.length
+      ? (C.fuoriSoglia.length
+          ? '<span class="tag no">' + plur(C.fuoriSoglia.length, "una non quadra", "non quadrano") + "</span>"
+          : (C.senzaFin
+              ? '<span class="tag att">' + plur(C.senzaFin, "una senza saldo", "senza saldo") + "</span>"
+              : '<span class="tag ok">tutte quadrano</span>'))
+      : "—") + "</td>";
+    h += "<td>" + (st === "ok" ? '<span class="tag ok">confermato</span>' :
+                   st === "rinviata" ? '<span class="tag att">rinviato</span>' : "—") + "</td>";
+    h += '<td><button class="btn piccolo fantasma" data-az="vai-mese" data-m="' + k + '">Apri</button></td></tr>';
+  }
+  h += "</tbody></table></div></div>";
+
+  var n = D.mov.length;
+  h += '<div class="riquadro"><div class="riquadro-testa"><h2>I dati</h2></div><div class="riquadro-corpo">';
+  h += '<p class="nota-riquadro" style="margin-bottom:14px">Nel browser, chiave <code>' + CHIAVE + "</code>: " +
+    n + " movimenti caricati a mano, " + Object.keys(D.saldi).length + " saldi scritti, " +
+    Object.keys(D.conferme).length + " mesi confermati. I movimenti della banca e le fatture restano " +
+    "dove stanno, in FluentFinance e in Recupero Crediti: qui non se ne tiene una copia.</p>";
+  h += '<div style="display:flex;gap:9px;flex-wrap:wrap">';
+  h += '<button class="btn primario" data-az="esporta">↓ Esporta tutto (JSON)</button>';
+  h += '<button class="btn" data-az="importa">↑ Importa un backup</button>';
+  h += '<button class="btn pericolo" data-az="azzera">Svuota i movimenti caricati</button>';
+  h += "</div></div></div>";
+  return h;
+}
+
+/* ===================================================================
+   LETTURA DEI FILE
+   =================================================================== */
+
+var SEP = ["\t", ";", "|", ","];
+var C_DATA  = ["data valuta","valuta","data val","data contabile","data operazione","data","data mov","data movimento","creatoil","data movimento"];
+var C_IMP   = ["importo","importo euro","importo (eur)","ammontare","amount","totale"];
+var C_DARE  = ["uscite","dare","addebiti","addebito","importo dare"];
+var C_AVERE = ["entrate","avere","accrediti","accredito","importo avere"];
+var C_DESC  = ["descrizione","causale","descrizione operazione","operazione","dettaglio","note","riferimento","contonome"];
+var C_TIPO  = ["tipo"];
+var C_SOC   = ["societa","società","azienda"];
+
+function norm(s){
+  return String(s == null ? "" : s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function col(hdr, nomi){
+  var i;
+  for(var j=0;j<nomi.length;j++){ i = hdr.indexOf(norm(nomi[j])); if(i >= 0) return i; }
+  for(i=0;i<hdr.length;i++)
+    for(var k=0;k<nomi.length;k++)
+      if(hdr[i] && hdr[i].indexOf(norm(nomi[k])) === 0) return i;
+  return -1;
+}
+/* "30/09/2026" → "2026-09-30"; accetta anche 30-09-26, 2026/09/30 e le date Excel */
+function dataIso(v){
+  if(v instanceof Date && !isNaN(v))
+    return v.getFullYear() + "-" + ("0"+(v.getMonth()+1)).slice(-2) + "-" + ("0"+v.getDate()).slice(-2);
+  var s = String(v == null ? "" : v).trim();
+  var m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(m){
+    var a = +m[3]; if(a < 100) a += (a < 70 ? 2000 : 1900);
+    return a + "-" + ("0"+(+m[2])).slice(-2) + "-" + ("0"+(+m[1])).slice(-2);
+  }
+  m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if(m) return m[1] + "-" + ("0"+(+m[2])).slice(-2) + "-" + ("0"+(+m[3])).slice(-2);
+  return null;
+}
+/* il separatore decimale lo decide la colonna, non la singola cella:
+   gli export scrivono "59.37" all'inglese, la banca "1.250,00" all'italiana */
+function sepColonna(aoa, c, da){
+  if(c < 0) return ",";
+  var virgola = 0, punto = 0;
+  for(var i=da;i<aoa.length && i<da+400;i++){
+    var v = aoa[i] && aoa[i][c]; if(v == null) continue;
+    var s = String(v);
+    if(/,\d{1,2}\b/.test(s)) virgola++;
+    else if(/\.\d{1,2}\b/.test(s) && !/\.\d{3}\b/.test(s)) punto++;
+  }
+  return punto > virgola ? "." : ",";
+}
+function num(v, sep){
+  if(typeof v === "number") return v;
+  var s = String(v == null ? "" : v).replace(/[\s €]/g, "");
+  if(!s) return 0;
+  var neg = /^\(.*\)$/.test(s) || /-$/.test(s);
+  s = s.replace(/[()]/g, "").replace(/-$/, "");
+  if(sep === "."){ s = s.replace(/,/g, ""); }
+  else { s = s.replace(/\./g, "").replace(/,/g, "."); }
+  var n = parseFloat(s);
+  if(isNaN(n)) return 0;
+  return neg ? -Math.abs(n) : n;
+}
+
+/* righe grezze → movimenti. Regge la colonna unica col segno,
+   le due colonne dare/avere e la forma della Filiera Contanti. */
+function righeDaAoa(aoa, nomeFile, cassaK){
+  var hi = -1, hdr = null;
+  for(var i=0;i<Math.min(aoa.length, 30);i++){
+    var h = (aoa[i] || []).map(norm);
+    if(col(h, C_DATA) >= 0 && (col(h, C_IMP) >= 0 || col(h, C_DARE) >= 0 || col(h, C_AVERE) >= 0)){
+      hi = i; hdr = h; break;
+    }
+  }
+  if(hi < 0) return null;
+  var c = {
+    d:    col(hdr, C_DATA),
+    imp:  col(hdr, C_IMP),
+    dare: col(hdr, C_DARE),
+    avere:col(hdr, C_AVERE),
+    desc: col(hdr, C_DESC),
+    tipo: col(hdr, C_TIPO),
+    soc:  col(hdr, C_SOC)
+  };
+  if(c.imp >= 0 && c.imp === c.dare) c.imp = -1;
+  var sep = sepColonna(aoa, c.imp >= 0 ? c.imp : c.dare, hi + 1);
+  var out = [];
+  for(var r=hi+1;r<aoa.length;r++){
+    var row = aoa[r]; if(!row) continue;
+    var d = dataIso(row[c.d]); if(!d) continue;
+    var imp;
+    if(c.imp >= 0) imp = num(row[c.imp], sep);
+    else {
+      var da = c.dare >= 0 ? num(row[c.dare], sep) : 0;
+      var av = c.avere >= 0 ? num(row[c.avere], sep) : 0;
+      imp = av - Math.abs(da);
+    }
+    if(!imp) continue;
+    /* Filiera Contanti: l'importo è sempre positivo e il verso sta in «tipo» */
+    if(c.tipo >= 0 && c.imp >= 0){
+      var t = norm(row[c.tipo]);
+      if(/uscita|prelievo|versamento|spesa|consegna/.test(t)) imp = -Math.abs(imp);
+      else if(/entrata|incasso|carico/.test(t)) imp = Math.abs(imp);
+    }
+    var desc = c.desc >= 0 ? String(row[c.desc] == null ? "" : row[c.desc]).replace(/\s+/g," ").trim() : "";
+    if(c.tipo >= 0){
+      var tt = String(row[c.tipo] == null ? "" : row[c.tipo]).trim();
+      if(tt && desc.indexOf(tt) < 0) desc = (tt + " · " + desc).trim();
+    }
+    var az = "";
+    if(c.soc >= 0){
+      var s = norm(row[c.soc]);
+      if(/coop/.test(s)) az = "SanitechCoop";
+      else if(/nsa|nuove/.test(s)) az = "NSA";
+      else if(/sanitech/.test(s)) az = "Sanitech";
+    }
+    out.push({ id: nuovoId("m"), c: cassaK, az: az || cassaAz(cassaK),
+               d: d, imp: r2(imp), desc: desc, file: nomeFile, src: "file" });
+  }
+  return out;
+}
+function daTesto(testo, nome, cassaK){
+  var righe = testo.split("\n").filter(function(r){ return r.trim() !== ""; });
+  if(!righe.length) return null;
+  var sep = SEP[0], best = 0;
+  SEP.forEach(function(s){
+    var n = righe.slice(0,12).reduce(function(a,r){ return a + r.split(s).length - 1; }, 0);
+    if(n > best){ best = n; sep = s; }
+  });
+  if(!best) return null;
+  var aoa = righe.map(function(r){
+    return r.split(sep).map(function(x){ return x.replace(/^"|"$/g, "").trim(); });
+  });
+  return righeDaAoa(aoa, nome, cassaK);
+}
+function leggiFile(file, cassaK){
+  return new Promise(function(res){
+    var r = new FileReader();
+    r.onerror = function(){ res(null); };
+    r.onload = function(e){
+      var buf = e.target.result;
+      var u = new Uint8Array(buf.slice(0,8));
+      var zip = u[0] === 0x50 && u[1] === 0x4B;
+      var ole = u[0] === 0xD0 && u[1] === 0xCF && u[2] === 0x11;
+      var mov = null;
+      if((zip || ole) && window.XLSX){
+        try{
+          var wb = XLSX.read(new Uint8Array(buf), {type:"array", cellDates:true});
+          for(var i=0;i<wb.SheetNames.length;i++){
+            var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]], {header:1, defval:null, raw:false});
+            mov = righeDaAoa(aoa, file.name, cassaK);
+            if(mov && mov.length) break;
+          }
+        }catch(err){ mov = null; }
+      }else{
+        var t = new TextDecoder("utf-8", {fatal:false}).decode(buf);
+        if(/�/.test(t)) t = new TextDecoder("iso-8859-1").decode(buf);
+        mov = daTesto(t.replace(/\r\n?/g, "\n"), file.name, cassaK);
+      }
+      res(mov);
+    };
+    r.readAsArrayBuffer(file);
+  });
+}
+function caricaNella(file, cassaK){
+  return leggiFile(file, cassaK).then(function(mov){
+    if(!mov || !mov.length){
+      avvisa("Non riconosco le colonne di «" + file.name + "»");
+      return null;
+    }
+    /* lo stesso file ricaricato sostituisce le sue righe */
+    D.mov = D.mov.filter(function(m){ return !(m.file === file.name && m.c === cassaK); });
+    mov.forEach(function(m){ D.mov.push(m); });
+    D.files[file.name] = { at: Date.now(), n: mov.length, cassa: cassaK };
+    salva();
+    var date = mov.map(function(m){ return m.d; }).sort();
+    avvisa(mov.length + " righe lette · da " + dataBreve(date[0]) + " a " + dataBreve(date[date.length-1]));
+    return mov.length;
+  });
+}
+
+/* ===================================================================
+   IL MOTORE
+   =================================================================== */
+
+var schermo = document.getElementById("schermo");
+var velo = document.getElementById("velo");
+
+function disegna(){
+  var h = "";
+  if(V.tab === "pan") h = vistaPan();
+  else if(V.tab === "casse") h = vistaCasse();
+  else if(V.tab === "mov") h = vistaMov();
+  else if(V.tab === "ent") h = vistaEnt();
+  else if(V.tab === "usc") h = vistaUsc();
+  else if(V.tab === "car") h = vistaCar();
+  else h = vistaArc();
+  schermo.innerHTML = h;
+  disegnaPeriodo();
+  disegnaContatori();
+}
+function disegnaPeriodo(){
+  var t = document.getElementById("per-testo");
+  var st = statoConferma(V.m);
+  t.innerHTML = '<span class="cap">' + nomeMeseKey(V.m) + "</span>" +
+    "<small>" + (V.az ? nomeAz(V.az) : "tutte le aziende") +
+    (st === "ok" ? " · controllo confermato" : "") + "</small>";
+  var g = document.getElementById("az-gruppo");
+  if(!g.children.length){
+    var h = '<button class="az-b" data-azi="" aria-pressed="true">Tutte</button>';
+    AZIENDE.forEach(function(a){
+      h += '<button class="az-b" data-azi="' + a.k + '" aria-pressed="false">' + esc(a.e) + "</button>";
+    });
+    g.innerHTML = h;
+  }
+  Array.prototype.forEach.call(g.querySelectorAll(".az-b"), function(b){
+    b.setAttribute("aria-pressed", b.getAttribute("data-azi") === V.az ? "true" : "false");
+  });
+}
+function disegnaContatori(){
+  var C = conti(V.m, V.az), A = allarmi(C);
+  var p = document.getElementById("n-pan");
+  p.textContent = A.n;
+  p.className = "num" + (A.n ? " all" : "");
+  document.getElementById("n-mov").textContent = C.mov.length;
+}
+
+document.getElementById("barra-schede").addEventListener("click", function(e){
+  var b = e.target.closest("[data-v]");
+  if(!b) return;
+  V.tab = b.getAttribute("data-v");
+  Array.prototype.forEach.call(this.querySelectorAll(".scheda"), function(s){
+    s.setAttribute("aria-selected", s === b ? "true" : "false");
+  });
+  disegna(); window.scrollTo(0,0);
+});
+function vaiA(tab){
+  V.tab = tab;
+  Array.prototype.forEach.call(document.querySelectorAll(".scheda"), function(s){
+    s.setAttribute("aria-selected", s.getAttribute("data-v") === tab ? "true" : "false");
+  });
+  disegna(); window.scrollTo(0,0);
+}
+document.getElementById("per-indietro").addEventListener("click", function(){ V.m = meseSpostato(V.m, -1); disegna(); });
+document.getElementById("per-avanti").addEventListener("click", function(){ V.m = meseSpostato(V.m, 1); disegna(); });
+document.getElementById("per-ultimo").addEventListener("click", function(){ V.m = meseChiuso(); disegna(); });
+document.getElementById("az-gruppo").addEventListener("click", function(e){
+  var b = e.target.closest("[data-azi]");
+  if(!b) return;
+  V.az = b.getAttribute("data-azi");
+  disegna();
+});
+
+/* ---------- finestra ---------- */
+function apriFinestra(titolo, corpo, piede){
+  document.getElementById("fin-tit").textContent = titolo;
+  document.getElementById("fin-corpo").innerHTML = corpo;
+  document.getElementById("fin-piede").innerHTML = piede || '<button class="btn" data-az="chiudi-fin">Chiudi</button>';
+  velo.hidden = false;
+}
+function chiudiFinestra(){ velo.hidden = true; }
+velo.addEventListener("click", function(e){ if(e.target === velo) chiudiFinestra(); });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape" && !velo.hidden) chiudiFinestra(); });
+
+/* ---------- i comandi ---------- */
+var cassaScelta = null;
+
+document.addEventListener("click", function(e){
+  var b = e.target.closest("[data-az]");
+  if(!b) return;
+  var az = b.getAttribute("data-az");
+  if(az.indexOf("s-") === 0 || az === "soglia") return;   /* sono campi */
+
+  if(az === "chiudi-fin"){ chiudiFinestra(); return; }
+  if(az === "vai"){ vaiA(b.getAttribute("data-v")); return; }
+  if(az === "vai-mese"){ V.m = b.getAttribute("data-m"); vaiA("pan"); return; }
+
+  if(az === "conferma"){
+    var m = b.getAttribute("data-m");
+    D.conferme[m] = { stato:"ok", quando: new Date().toISOString() };
+    V.m = m; salva(); disegna();
+    avvisa("Procedo: controllo di " + nomeMeseKey(m));
+    return;
+  }
+  if(az === "rinvia"){
+    D.conferme[b.getAttribute("data-m")] = { stato:"rinviata", quando: new Date().toISOString() };
+    salva(); disegna();
+    avvisa("Te lo richiedo la prossima volta che apri");
+    return;
+  }
+  if(az === "riapri"){
+    delete D.conferme[b.getAttribute("data-m")];
+    salva(); disegna();
+    return;
+  }
+  if(az === "segna"){
+    /* il bottone sa com\u0027è adesso: se è un giro interno lo libera,
+       se non lo è lo marca. Il flag da solo non basta, perché i giri
+       li riconosco anche da solo, senza averli mai scritti. */
+    var id = b.getAttribute("data-id");
+    D.segni[id] = (b.getAttribute("data-tr") === "1") ? "ok" : "trasf";
+    salva(); disegna();
+    return;
+  }
+  if(az === "drop"){
+    cassaScelta = b.getAttribute("data-c");
+    document.getElementById("file-dati").click();
+    return;
+  }
+  if(az === "togli-file"){
+    var f = b.getAttribute("data-f");
+    if(!window.confirm("Togliere «" + f + "»? Le sue righe spariscono dai conti.")) return;
+    D.mov = D.mov.filter(function(m){ return m.file !== f; });
+    delete D.files[f];
+    salva(); disegna(); avvisa("Tolto");
+    return;
+  }
+  if(az === "esporta"){ esporta(); return; }
+  if(az === "importa"){ document.getElementById("file-import").click(); return; }
+  if(az === "azzera"){
+    if(!window.confirm("Svuotare i movimenti caricati a mano?\n\nI saldi scritti, le conferme e i movimenti " +
+       "che stanno in FluentFinance non si toccano.")) return;
+    D.mov = []; D.files = {};
+    salva(); disegna(); avvisa("Movimenti svuotati");
+    return;
+  }
+});
+
+/* trascinamento sui riquadri */
+document.addEventListener("dragover", function(e){
+  var d = e.target.closest('[data-az="drop"]');
+  if(!d) return;
+  e.preventDefault(); d.classList.add("sopra");
+});
+document.addEventListener("dragleave", function(e){
+  var d = e.target.closest('[data-az="drop"]');
+  if(d) d.classList.remove("sopra");
+});
+document.addEventListener("drop", function(e){
+  var d = e.target.closest('[data-az="drop"]');
+  if(!d) return;
+  e.preventDefault(); d.classList.remove("sopra");
+  var k = d.getAttribute("data-c");
+  var fs = e.dataTransfer && e.dataTransfer.files;
+  if(!fs || !fs.length) return;
+  caricaTutti(Array.prototype.slice.call(fs), k);
+});
+function caricaTutti(files, k){
+  var p = Promise.resolve();
+  files.forEach(function(f){ p = p.then(function(){ return caricaNella(f, k); }); });
+  p.then(function(){ disegna(); });
+}
+document.getElementById("file-dati").addEventListener("change", function(e){
+  var fs = e.target.files;
+  if(!fs || !fs.length || !cassaScelta) return;
+  caricaTutti(Array.prototype.slice.call(fs), cassaScelta);
+  e.target.value = "";
+});
+
+/* i campi */
+document.addEventListener("change", function(e){
+  var el = e.target.closest("[data-az]");
+  if(!el) return;
+  var az = el.getAttribute("data-az");
+  if(az === "s-ini" || az === "s-fin"){
+    var k = saldoKey(V.m, el.getAttribute("data-c"));
+    var s = D.saldi[k] || (D.saldi[k] = {});
+    var v = el.value.trim();
+    var campo = az === "s-ini" ? "ini" : "fin";
+    if(v === "") delete s[campo]; else s[campo] = r2(num(v, ","));
+    if(s.ini == null && s.fin == null) delete D.saldi[k];
+    salva();
+    aggiornaRigaCassa(el.getAttribute("data-c"));
+    return;
+  }
+  if(az === "soglia"){
+    var n = num(el.value, ",");
+    D.soglia = (n > 0 ? r2(n) : 0);
+    salva(); disegna();
+    return;
+  }
+});
+
+/* ---------- esporta e importa ---------- */
+function esporta(){
+  try{
+    var testo = JSON.stringify(D, null, 1);
+    var b = new Blob([testo], {type:"application/json"});
+    var u = URL.createObjectURL(b);
+    var a = document.createElement("a");
+    var d = new Date();
+    a.href = u;
+    a.download = "FluentQuadratura_backup_" + d.getFullYear() + "-" +
+      ("0"+(d.getMonth()+1)).slice(-2) + "-" + ("0"+d.getDate()).slice(-2) + ".json";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(u); }, 4000);
+    avvisa("Backup scaricato");
+  }catch(e){
+    apriFinestra("Copia il backup a mano",
+      '<pre style="white-space:pre-wrap;word-break:break-all;font-size:11px">' + esc(JSON.stringify(D)) + "</pre>");
+  }
+}
+document.getElementById("file-import").addEventListener("change", function(e){
+  var f = e.target.files && e.target.files[0];
+  if(!f) return;
+  var r = new FileReader();
+  r.onload = function(){
+    try{
+      var p = JSON.parse(r.result);
+      if(!p || !p.casse) throw new Error("non è un backup di FluentQuadratura");
+      if(!window.confirm("Sostituire tutto con questo backup?\n\n" + (p.mov || []).length +
+         " movimenti.\n\nQuello che c'è ora si perde.")) return;
+      D = p; carica._gia = true;
+      if(!D.segni) D.segni = {};
+      if(!D.files) D.files = {};
+      salva(); disegna(); avvisa("Backup caricato");
+    }catch(err){ window.alert("Non riesco a leggere il file: " + err.message); }
+  };
+  r.readAsText(f);
+  e.target.value = "";
+});
+
+/* ---------- avvio ---------- */
+carica();
+if(memoria){
+  segnaStato("");
+  setTimeout(function(){ avvisa("Il browser non mi lascia salvare: lavoro in memoria, esporta prima di chiudere"); }, 600);
+}
+disegna();
+window.addEventListener("beforeunload", function(){
+  if(tSalva){ clearTimeout(tSalva); try{ window.localStorage.setItem(CHIAVE, JSON.stringify(D)); }catch(e){} }
+});
+
+/* maniglia per le prove */
+window.FQ = {
+  dati: function(){ return D; },
+  conti: conti,
+  incrocioEntrate: incrocioEntrate,
+  incrocioUscite: incrocioUscite,
+  allarmi: allarmi,
+  vai: function(t, m, a){ if(m) V.m = m; if(a !== undefined) V.az = a; vaiA(t); },
+  vista: function(){ return V; },
+  disegna: disegna,
+  salva: salva,
+  righeDaAoa: righeDaAoa,
+  daConfermare: daConfermare
+};
+
+})();
+</script>
+</body>
+</html>
