@@ -201,6 +201,430 @@ label.etich .mo{font-weight:500;color:var(--verde-s);background:var(--verde-c);b
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
+/* =========================================================================
+   FLUENT · CARICATORE
+   Un solo modo di caricare i file in tutte le app, preso da come funziona
+   il previsionale: niente entra nei dati prima che tu abbia visto che cosa
+   ha capito l'app.
+
+   Il giro è sempre questo:
+     1 · trascini o clicchi
+     2 · il file viene LETTO ma non applicato
+     3 · ti mostro che cosa ho capito — righe, colonne riconosciute,
+         totali, mesi coperti, e quello che non torna
+     4 · Applica o Annulla. Solo «Applica» scrive.
+
+   Chi lo usa passa il suo lettore e la sua funzione di scrittura:
+
+     FluentUp.chiedi(files, {
+       titolo:   "Fatture emesse",
+       dove:     "Ricavi",
+       che:      "Excel delle fatture emesse del mese.",
+       tipo:     "tabella" | "pdf" | "json" | "auto",
+       colonne:  { data:["data","emiss"], importo:["imponibile","totale"] },
+       extra:    async (file, letto) => [ ["Clienti", 244], ["Note di credito", 3] ],
+       applica:  async (files) => { ... }        // la vecchia ingest, intatta
+     })
+
+   Restituisce una Promise: true se ha applicato, false se hai annullato.
+   ========================================================================= */
+(function(){
+"use strict";
+if (window.FluentUp) return;
+
+/* ───────────────────────── lettura dei file ───────────────────────── */
+
+const SEP = ["\t", ";", "|", ","];
+
+function testo(bytes){
+  try { return new TextDecoder("utf-8", {fatal:true}).decode(bytes); }
+  catch(e){ return new TextDecoder("iso-8859-1").decode(bytes); }
+}
+function binario(b){
+  return b && b.length > 1 && ((b[0] === 0x50 && b[1] === 0x4B) || (b[0] === 0xD0 && b[1] === 0xCF));
+}
+function separatore(t){
+  const righe = t.split(/\r\n|\r|\n/).filter(r => r.trim()).slice(0, 12);
+  let best = "\t", punti = -1;
+  SEP.forEach(d => {
+    const c = righe.map(r => r.split(d).length - 1);
+    if (!c.length || !c[0]) return;
+    const p = c[0] * 10 + (c.every(x => x === c[0]) ? 100 : 0);
+    if (p > punti){ punti = p; best = d; }
+  });
+  return best;
+}
+function aoaDaTesto(t){
+  const d = separatore(t);
+  return t.split(/\r\n|\r|\n/).filter(r => r.trim() !== "")
+    .map(r => r.split(d).map(x => x.replace(/^"|"$/g, "").trim()));
+}
+function aoaDaBytes(bytes){
+  if (binario(bytes) && window.XLSX){
+    try {
+      const wb = XLSX.read(bytes, {type:"array", cellDates:true});
+      for (const nome of wb.SheetNames){
+        const a = XLSX.utils.sheet_to_json(wb.Sheets[nome], {header:1, defval:null, raw:false});
+        if (a && a.length > 1) return a;
+      }
+    } catch(e){}
+    return null;
+  }
+  return aoaDaTesto(testo(bytes));
+}
+
+/* l'intestazione è la riga, fra le prime dodici, con più celle di testo */
+function intestazione(aoa){
+  let riga = 0, meglio = -1;
+  for (let r = 0; r < Math.min(12, aoa.length); r++){
+    let n = 0;
+    (aoa[r] || []).forEach(v => {
+      if (typeof v === "string" && v.trim() && isNaN(Number(v))) n++;
+    });
+    if (n > meglio){ meglio = n; riga = r; }
+  }
+  return riga;
+}
+const norm = s => String(s == null ? "" : s).toLowerCase()
+  .normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "");
+
+function indovina(testate, chiavi){
+  if (!chiavi) return -1;
+  for (let i = 0; i < testate.length; i++){
+    const h = norm(testate[i]);
+    for (const k of chiavi) if (h.indexOf(norm(k)) >= 0) return i;
+  }
+  return -1;
+}
+function dataDi(v){
+  if (v instanceof Date && !isNaN(v)) return v;
+  const s = String(v == null ? "" : v).trim();
+  let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if (m){ let a = +m[3]; if (a < 100) a += (a < 70 ? 2000 : 1900);
+          const d = new Date(a, +m[2] - 1, +m[1]); return isNaN(d) ? null : d; }
+  m = s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if (m){ const d = new Date(+m[1], +m[2] - 1, +m[3]); return isNaN(d) ? null : d; }
+  return null;
+}
+function numeroDi(v){
+  if (typeof v === "number") return v;
+  let s = String(v == null ? "" : v).replace(/[\s €]/g, "");
+  if (!s) return null;
+  const neg = /^\(.*\)$/.test(s) || /-$/.test(s);
+  s = s.replace(/[()]/g, "").replace(/-$/, "");
+  const lc = s.lastIndexOf(","), lp = s.lastIndexOf(".");
+  if (lc >= 0 && lp >= 0) s = (lc > lp) ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+  else if (lc >= 0) s = s.replace(",", ".");
+  else if (lp >= 0 && s.length - lp - 1 === 3 && !/\.\d{1,2}$/.test(s)) s = s.replace(/\./g, "");
+  const n = parseFloat(s);
+  if (isNaN(n)) return null;
+  return neg ? -Math.abs(n) : n;
+}
+
+const MESI = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
+const eur = n => (n == null || isNaN(n)) ? "—"
+  : Number(n).toLocaleString("it-IT", {minimumFractionDigits:2, maximumFractionDigits:2, useGrouping:"always"}) + " €";
+const esc = s => String(s == null ? "" : s)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+const peso = b => b < 1024 ? b + " byte" : b < 1048576 ? Math.round(b/1024) + " KB"
+  : (b/1048576).toFixed(1).replace(".", ",") + " MB";
+
+/* legge un file e dice che cosa ci ha trovato dentro */
+function leggi(file, opz){
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onerror = () => res({file, errore:"non sono riuscito ad aprirlo"});
+    r.onload = e => {
+      const bytes = new Uint8Array(e.target.result);
+      const nome = file.name || "";
+      if (/\.pdf$/i.test(nome) || (bytes[0] === 0x25 && bytes[1] === 0x50)){
+        const t = testo(bytes);
+        const pag = (t.match(/\/Type\s*\/Page[^s]/g) || []).length || null;
+        return res({file, tipo:"pdf", pagine:pag});
+      }
+      if (/\.(txt|md)$/i.test(nome)){
+        const t = testo(bytes).split(/\r?\n/).filter(r => r.trim());
+        return res({file, tipo:"testo", righe:t.length, prime:t.slice(0, 6)});
+      }
+      if (/\.json$/i.test(nome)){
+        try { const j = JSON.parse(testo(bytes));
+              return res({file, tipo:"json", chiavi:Object.keys(j), dato:j}); }
+        catch(err){ return res({file, errore:"non è un JSON leggibile"}); }
+      }
+      const aoa = aoaDaBytes(bytes);
+      if (!aoa || aoa.length < 2) return res({file, errore:"non ci ho trovato righe leggibili"});
+      const hi = intestazione(aoa);
+      const testate = (aoa[hi] || []).map((v, i) => (v == null || v === "") ? ("Colonna " + (i+1)) : String(v).trim());
+      const righe = aoa.slice(hi + 1).filter(r => r && r.some(c => c != null && c !== ""));
+      const col = opz.colonne || {};
+      res({file, tipo:"tabella", testate, righe,
+           iData: indovina(testate, col.data || ["data","valuta","emiss","competenz"]),
+           iImp:  indovina(testate, col.importo || ["imponibile","importo","totale","netto"])});
+    };
+    r.readAsArrayBuffer(file);
+  });
+}
+
+/* ───────────────────────── la finestra ───────────────────────── */
+
+function stile(){
+  if (document.getElementById("fup-css")) return;
+  const s = document.createElement("style");
+  s.id = "fup-css";
+  s.textContent = `
+.fup-velo{position:fixed;inset:0;background:rgba(15,23,32,.45);z-index:9999;display:grid;
+  place-items:center;padding:20px;font-family:ui-sans-serif,system-ui,"Segoe UI",Inter,Roboto,sans-serif}
+.fup{background:#fff;border-radius:14px;box-shadow:0 10px 40px rgba(15,23,32,.22);max-width:760px;
+  width:100%;max-height:88vh;overflow:auto;color:#0f1720;font-size:14px;line-height:1.5}
+.fup-t{padding:16px 20px;border-bottom:1px solid #eef2f5;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.fup-t h3{margin:0;font-size:16.5px;font-weight:650;letter-spacing:-.01em}
+.fup-dove{font-size:11.5px;font-weight:650;padding:3px 9px;border-radius:999px;
+  background:#e7f4ef;color:#076b50;border:1px solid #bfe3d6}
+.fup-c{padding:16px 20px}
+.fup-che{color:#44525f;margin:0 0 14px}
+.fup-f{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding:10px 12px;background:#fafbfc;
+  border:1px solid #e3e8ec;border-radius:9px;margin-bottom:12px}
+.fup-f b{font-size:14px}
+.fup-f span{color:#7a8792;font-size:12.5px}
+.fup-riga{display:flex;gap:16px;flex-wrap:wrap;margin:0 0 12px}
+.fup-d{flex:1 1 180px}
+.fup-d label{display:block;font-size:11px;font-weight:650;color:#44525f;text-transform:uppercase;
+  letter-spacing:.06em;margin-bottom:4px}
+.fup-d select{width:100%;font-family:inherit;font-size:13.5px;padding:6px 8px;border:1px solid #cdd6dd;
+  border-radius:7px;background:#fafbfc;color:#0f1720}
+.fup-d select:focus{outline:0;border-color:#0a8a66;background:#fff;box-shadow:0 0 0 3px #e7f4ef}
+.fup-m{font-size:13px;padding:9px 12px;border-radius:8px;margin:0 0 12px}
+.fup-m.ok{background:#e7f4ef;border:1px solid #bfe3d6;color:#076b50}
+.fup-m.att{background:#fdf3e4;border:1px solid #f0dcb8;color:#b4690e}
+.fup-m.no{background:#fdeceb;border:1px solid #f3cfcc;color:#b42318}
+.fup-mesi{display:grid;grid-template-columns:repeat(auto-fit,minmax(74px,1fr));gap:5px;margin:0 0 14px}
+.fup-mm{border:1px solid #e3e8ec;border-radius:7px;padding:5px 6px;text-align:center;background:#fafbfc}
+.fup-mm.on{background:#e7f4ef;border-color:#bfe3d6}
+.fup-mm i{display:block;font-style:normal;font-size:10.5px;color:#7a8792;text-transform:uppercase;letter-spacing:.05em}
+.fup-mm b{display:block;font-size:12px;font-weight:600;font-family:ui-monospace,Consolas,monospace}
+.fup-tab{width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:12px}
+.fup-tab th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em;color:#7a8792;
+  font-weight:650;padding:6px 8px;border-bottom:1px solid #e3e8ec;white-space:nowrap}
+.fup-tab td{padding:5px 8px;border-bottom:1px solid #f1f4f6;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:200px}
+.fup-sc{max-height:210px;overflow:auto;border:1px solid #eef2f5;border-radius:9px;margin-bottom:14px}
+.fup-p{padding:14px 20px;border-top:1px solid #eef2f5;display:flex;gap:9px;justify-content:flex-end;
+  position:sticky;bottom:0;background:#fff}
+.fup-b{appearance:none;border:1px solid #e3e8ec;background:#fff;color:#0f1720;padding:9px 16px;
+  border-radius:9px;font-size:14px;font-family:inherit;cursor:pointer;font-weight:500}
+.fup-b:hover{border-color:#7a8792}
+.fup-b.si{background:#0a8a66;border-color:#0a8a66;color:#fff;font-weight:600}
+.fup-b.si:hover{background:#076b50}
+.fup-b:disabled{opacity:.45;cursor:default}
+@media(max-width:560px){.fup-riga{flex-direction:column}}`;
+  document.head.appendChild(s);
+}
+
+function mesiCoperti(letto){
+  if (letto.tipo !== "tabella" || letto.iData < 0) return null;
+  const per = new Array(12).fill(0), somma = new Array(12).fill(0);
+  let fuori = 0, illeggibili = 0, anni = {};
+  letto.righe.forEach(r => {
+    const d = dataDi(r[letto.iData]);
+    if (!d){ illeggibili++; return; }
+    anni[d.getFullYear()] = (anni[d.getFullYear()] || 0) + 1;
+    const n = letto.iImp >= 0 ? numeroDi(r[letto.iImp]) : null;
+    per[d.getMonth()]++;
+    if (n != null) somma[d.getMonth()] += n;
+  });
+  return {per, somma, fuori, illeggibili, anni};
+}
+
+function anteprimaHTML(letto, opz, extra){
+  const f = letto.file;
+  let h = `<div class="fup-f"><b>${esc(f.name)}</b><span>${peso(f.size)}</span>`;
+  if (letto.tipo === "tabella") h += `<span>${letto.righe.length} righe · ${letto.testate.length} colonne</span>`;
+  if (letto.tipo === "pdf") h += `<span>PDF${letto.pagine ? " · " + letto.pagine + " pagine" : ""}</span>`;
+  if (letto.tipo === "json") h += `<span>backup · ${letto.chiavi.length} sezioni</span>`;
+  if (letto.tipo === "testo") h += `<span>testo · ${letto.righe} righe</span>`;
+  h += `</div>`;
+
+  if (letto.errore){
+    return h + `<div class="fup-m no">Questo file non riesco a leggerlo: ${esc(letto.errore)}.
+      Posso provare a darlo lo stesso all'app, ma è probabile che non ne ricavi niente.</div>`;
+  }
+
+  if (letto.tipo === "tabella" && opz.tendine !== false){
+    const opts = (sel) => letto.testate.map((t, i) =>
+      `<option value="${i}"${i === sel ? " selected" : ""}>${esc(t)}</option>`).join("");
+    h += `<div class="fup-riga">
+      <div class="fup-d"><label>Colonna della data</label>
+        <select data-fup="data"><option value="-1">— nessuna —</option>${opts(letto.iData)}</select></div>
+      <div class="fup-d"><label>Colonna dell'importo</label>
+        <select data-fup="imp"><option value="-1">— nessuna —</option>${opts(letto.iImp)}</select></div>
+    </div>`;
+
+  }
+  if (letto.tipo === "tabella"){
+    const m = mesiCoperti(letto);
+    if (m){
+      const tot = m.somma.reduce((a, x) => a + x, 0);
+      const righeLette = m.per.reduce((a, x) => a + x, 0);
+      const anni = Object.keys(m.anni).sort();
+      h += `<div class="fup-m ${m.illeggibili ? "att" : "ok"}">${righeLette} righe con una data valida${
+        tot ? " · " + eur(tot) : ""}${anni.length ? " · " + anni.join(", ") : ""}${
+        m.illeggibili ? " · " + m.illeggibili + " righe senza data leggibile" : ""}</div>`;
+      h += `<div class="fup-mesi">` + MESI.map((nm, i) =>
+        `<div class="fup-mm${m.per[i] ? " on" : ""}"><i>${nm}</i><b>${m.per[i] || "—"}</b></div>`).join("") + `</div>`;
+    } else {
+      h += `<div class="fup-m att">Senza colonna della data non posso dirti quali mesi copre:
+        guarda le prime righe qui sotto e controlla che siano quelle giuste.</div>`;
+    }
+
+    h += `<div class="fup-sc"><table class="fup-tab"><thead><tr>` +
+      letto.testate.slice(0, 7).map(t => `<th>${esc(t)}</th>`).join("") +
+      (letto.testate.length > 7 ? `<th>…</th>` : "") + `</tr></thead><tbody>` +
+      letto.righe.slice(0, 6).map(r => `<tr>` +
+        letto.testate.slice(0, 7).map((_, i) => `<td>${esc(r[i])}</td>`).join("") +
+        (letto.testate.length > 7 ? `<td>…</td>` : "") + `</tr>`).join("") +
+      `</tbody></table></div>`;
+  }
+
+  if (letto.tipo === "testo" && letto.prime.length){
+    h += `<div class="fup-sc"><table class="fup-tab"><tbody>` +
+      letto.prime.map(r => `<tr><td style="max-width:none">${esc(r)}</td></tr>`).join("") +
+      `</tbody></table></div>`;
+  }
+  if (letto.tipo === "pdf" && !(extra && extra.length)){
+    h += `<div class="fup-m ok">Il PDF lo legge l'app quando premi Applica: qui posso dirti
+      solo che il file si apre${letto.pagine ? ` e ha ${letto.pagine} pagine` : ""}.
+      Dopo averlo applicato controlla il riquadro: ti dice riga per riga che cosa ha capito.</div>`;
+  }
+  if (letto.tipo === "json"){
+    h += `<div class="fup-m att">È un backup: applicarlo <b>sostituisce</b> i dati che ci sono adesso.</div>`;
+    h += `<div class="fup-sc"><table class="fup-tab"><thead><tr><th>Sezione</th><th>Contenuto</th></tr></thead><tbody>` +
+      letto.chiavi.slice(0, 12).map(k => {
+        const v = letto.dato[k];
+        const q = Array.isArray(v) ? v.length + " voci"
+          : (v && typeof v === "object") ? Object.keys(v).length + " chiavi" : esc(String(v).slice(0, 40));
+        return `<tr><td>${esc(k)}</td><td>${q}</td></tr>`;
+      }).join("") + `</tbody></table></div>`;
+  }
+
+  if (extra && extra.length){
+    h += `<div class="fup-sc" style="max-height:none"><table class="fup-tab"><tbody>` +
+      extra.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") +
+      `</tbody></table></div>`;
+  }
+  return h;
+}
+
+/* ───────────────────────── l'API ───────────────────────── */
+
+const FluentUp = {
+  /* mostra l'anteprima e aspetta la risposta. true = applica */
+  chiedi(files, opz){
+    opz = opz || {};
+    const lista = [...files];
+    if (!lista.length) return Promise.resolve(false);
+    stile();
+
+    return Promise.all(lista.map(f => leggi(f, opz))).then(letti => new Promise(risolvi => {
+      /* il riepilogo di chi ci usa arriva quando arriva: la finestra si
+         apre subito, e «Applica» resta spento finché non ho finito di
+         leggere, così non si applica qualcosa che non ho ancora letto */
+      const extra = letti.map(() => null);
+      let inLettura = 0;
+
+      const velo = document.createElement("div");
+      velo.className = "fup-velo";
+      const uno = letti.length === 1;
+      velo.innerHTML = `<div class="fup" role="dialog" aria-modal="true">
+        <div class="fup-t"><h3>${esc(opz.titolo || "Carica un file")}</h3>
+          ${opz.dove ? `<span class="fup-dove">→ ${esc(opz.dove)}</span>` : ""}</div>
+        <div class="fup-c">
+          ${opz.che ? `<p class="fup-che">${opz.che}</p>` : ""}
+          ${!uno ? `<div class="fup-m ok">${letti.length} file in una volta sola</div>` : ""}
+          <div id="fup-corpo"></div>
+        </div>
+        <div class="fup-p">
+          <button class="fup-b" data-fup="no">Annulla</button>
+          <button class="fup-b si" data-fup="si">Applica</button>
+        </div></div>`;
+      document.body.appendChild(velo);
+
+      const bSi = velo.querySelector('[data-fup="si"]');
+      const ridisegna = () => {
+        const corpo = velo.querySelector("#fup-corpo");
+        if (corpo) corpo.innerHTML = letti.map((l, k) => anteprimaHTML(l, opz,
+          extra[k] || (inLettura ? [["Sto leggendo il file", "un attimo…"]] : null)))
+          .join("<hr style='border:0;border-top:1px solid #eef2f5;margin:16px 0'>");
+        bSi.disabled = inLettura > 0;
+        bSi.textContent = inLettura ? "Leggo…" : "Applica";
+      };
+
+      const leggiExtra = (k) => {
+        if (!opz.extra) return;
+        inLettura++;
+        ridisegna();
+        let p;
+        try { p = Promise.resolve(opz.extra(letti[k].file, letti[k])); }
+        catch(e){ p = Promise.resolve([["Non riesco a leggerlo", String(e && e.message || e)]]); }
+        p.catch(e => [["Non riesco a leggerlo", String(e && e.message || e)]])
+         .then(r => { extra[k] = r; inLettura--; ridisegna(); });
+        /* se il lettore si perde per strada, la finestra non resta bloccata */
+        setTimeout(() => { if (extra[k] == null && inLettura > 0){
+          extra[k] = [["Lettura non riuscita", "l'app proverà di nuovo quando premi Applica"]];
+          inLettura--; ridisegna();
+        } }, 15000);
+      };
+
+      ridisegna();
+      letti.forEach((l, k) => leggiExtra(k));
+
+      const chiudi = esito => {
+        document.removeEventListener("keydown", tasto, true);
+        velo.remove();
+        risolvi(esito);
+      };
+      const tasto = e => { if (e.key === "Escape"){ e.stopPropagation(); chiudi(false); } };
+      document.addEventListener("keydown", tasto, true);
+      velo.addEventListener("click", e => { if (e.target === velo) chiudi(false); });
+      velo.addEventListener("change", e => {
+        const s = e.target.closest("[data-fup]");
+        if (!s || s.tagName !== "SELECT") return;
+        if (s.dataset.fup === "data") letti[0].iData = +s.value;
+        if (s.dataset.fup === "imp")  letti[0].iImp  = +s.value;
+        /* chi ci usa rilegge il file con le colonne scelte: così il
+           riepilogo che mostra è quello vero, non una stima */
+        extra[0] = null;
+        ridisegna();
+        leggiExtra(0);
+      });
+      velo.addEventListener("click", e => {
+        const b = e.target.closest("button[data-fup]");
+        if (!b || b.disabled) return;
+        if (b.dataset.fup === "no") return chiudi(false);
+        b.disabled = true; b.textContent = "Applico…";
+        chiudi(true);
+      });
+      setTimeout(() => { if (!bSi.disabled) bSi.focus(); }, 30);
+    }));
+  },
+
+  /* scorciatoia: avvolge una funzione che prende dei file */
+  avvolgi(manda, opz){
+    return function(files){
+      const lista = [...files];
+      if (!lista.length) return null;
+      return FluentUp.chiedi(lista, opz).then(si => si ? manda(lista) : null);
+    };
+  },
+
+  /* a disposizione di chi vuole leggere un file con le stesse regole */
+  leggi, aoaDaBytes, numeroDi, dataDi
+};
+
+window.FluentUp = FluentUp;
+})();
+
+</script>
+<script>
 "use strict";
 (function(){
 
@@ -1136,7 +1560,7 @@ function num(v, sep){
 
 /* righe grezze → movimenti. Regge la colonna unica col segno,
    le due colonne dare/avere e la forma della Filiera Contanti. */
-function righeDaAoa(aoa, nomeFile, cassaK){
+function righeDaAoa(aoa, nomeFile, cassaK, forza){
   var hi = -1, hdr = null;
   for(var i=0;i<Math.min(aoa.length, 30);i++){
     var h = (aoa[i] || []).map(norm);
@@ -1155,6 +1579,11 @@ function righeDaAoa(aoa, nomeFile, cassaK){
     soc:  col(hdr, C_SOC)
   };
   if(c.imp >= 0 && c.imp === c.dare) c.imp = -1;
+  /* se hai scelto a mano le colonne nell'anteprima, vincono le tue */
+  if(forza){
+    if(forza.d != null && forza.d >= 0) c.d = forza.d;
+    if(forza.imp != null && forza.imp >= 0){ c.imp = forza.imp; c.dare = -1; c.avere = -1; }
+  }
   var sep = sepColonna(aoa, c.imp >= 0 ? c.imp : c.dare, hi + 1);
   var out = [];
   for(var r=hi+1;r<aoa.length;r++){
@@ -1191,7 +1620,7 @@ function righeDaAoa(aoa, nomeFile, cassaK){
   }
   return out;
 }
-function daTesto(testo, nome, cassaK){
+function daTesto(testo, nome, cassaK, forza){
   var righe = testo.split("\n").filter(function(r){ return r.trim() !== ""; });
   if(!righe.length) return null;
   var sep = SEP[0], best = 0;
@@ -1203,9 +1632,9 @@ function daTesto(testo, nome, cassaK){
   var aoa = righe.map(function(r){
     return r.split(sep).map(function(x){ return x.replace(/^"|"$/g, "").trim(); });
   });
-  return righeDaAoa(aoa, nome, cassaK);
+  return righeDaAoa(aoa, nome, cassaK, forza);
 }
-function leggiFile(file, cassaK){
+function leggiFile(file, cassaK, forza){
   return new Promise(function(res){
     var r = new FileReader();
     r.onerror = function(){ res(null); };
@@ -1220,35 +1649,55 @@ function leggiFile(file, cassaK){
           var wb = XLSX.read(new Uint8Array(buf), {type:"array", cellDates:true});
           for(var i=0;i<wb.SheetNames.length;i++){
             var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[i]], {header:1, defval:null, raw:false});
-            mov = righeDaAoa(aoa, file.name, cassaK);
+            mov = righeDaAoa(aoa, file.name, cassaK, forza);
             if(mov && mov.length) break;
           }
         }catch(err){ mov = null; }
       }else{
         var t = new TextDecoder("utf-8", {fatal:false}).decode(buf);
         if(/�/.test(t)) t = new TextDecoder("iso-8859-1").decode(buf);
-        mov = daTesto(t.replace(/\r\n?/g, "\n"), file.name, cassaK);
+        mov = daTesto(t.replace(/\r\n?/g, "\n"), file.name, cassaK, forza);
       }
       res(mov);
     };
     r.readAsArrayBuffer(file);
   });
 }
+function applicaMov(file, cassaK, mov){
+  if(!mov || !mov.length){
+    avvisa("Non riconosco le colonne di «" + file.name + "»");
+    return null;
+  }
+  /* lo stesso file ricaricato sostituisce le sue righe */
+  D.mov = D.mov.filter(function(m){ return !(m.file === file.name && m.c === cassaK); });
+  mov.forEach(function(m){ D.mov.push(m); });
+  D.files[file.name] = { at: Date.now(), n: mov.length, cassa: cassaK };
+  salva();
+  var date = mov.map(function(m){ return m.d; }).sort();
+  avvisa(mov.length + " righe lette · da " + dataBreve(date[0]) + " a " + dataBreve(date[date.length-1]));
+  return mov.length;
+}
 function caricaNella(file, cassaK){
-  return leggiFile(file, cassaK).then(function(mov){
-    if(!mov || !mov.length){
-      avvisa("Non riconosco le colonne di «" + file.name + "»");
-      return null;
-    }
-    /* lo stesso file ricaricato sostituisce le sue righe */
-    D.mov = D.mov.filter(function(m){ return !(m.file === file.name && m.c === cassaK); });
-    mov.forEach(function(m){ D.mov.push(m); });
-    D.files[file.name] = { at: Date.now(), n: mov.length, cassa: cassaK };
-    salva();
-    var date = mov.map(function(m){ return m.d; }).sort();
-    avvisa(mov.length + " righe lette · da " + dataBreve(date[0]) + " a " + dataBreve(date[date.length-1]));
-    return mov.length;
+  return leggiFile(file, cassaK).then(function(mov){ return applicaMov(file, cassaK, mov); });
+}
+
+/* quello che l'anteprima mostra: le righe lette dal lettore vero,
+   non una stima fatta a parte */
+function riepilogoMov(mov){
+  if(!mov || !mov.length) return [["Righe riconosciute", "nessuna — controlla le colonne qui sopra"]];
+  var ent = 0, usc = 0, date = [];
+  mov.forEach(function(m){
+    if(m.imp > 0) ent += m.imp; else usc += Math.abs(m.imp);
+    date.push(m.d);
   });
+  date.sort();
+  var r = [["Righe lette, da confermare", mov.length]];
+  r.push(["Dal", dataBreve(date[0]) + "  al  " + dataBreve(date[date.length-1])]);
+  if(ent) r.push(["Entrate", eur(ent)]);
+  if(usc) r.push(["Uscite", eur(usc)]);
+  r.push(["Saldo del periodo", eur(ent - usc)]);
+  if(D.files[mov[0].file]) r.push(["Attenzione", "questo file era già caricato: le sue righe vengono sostituite, non sommate"]);
+  return r;
 }
 
 /* ===================================================================
@@ -1418,9 +1867,35 @@ document.addEventListener("drop", function(e){
   caricaTutti(Array.prototype.slice.call(fs), k);
 });
 function caricaTutti(files, k){
-  var p = Promise.resolve();
-  files.forEach(function(f){ p = p.then(function(){ return caricaNella(f, k); }); });
-  p.then(function(){ disegna(); });
+  var arr = Array.prototype.slice.call(files);
+  if(!arr.length) return;
+  var cassa = cassaDi(k);
+  if(!window.FluentUp){
+    var p = Promise.resolve();
+    arr.forEach(function(f){ p = p.then(function(){ return caricaNella(f, k); }); });
+    p.then(function(){ disegna(); });
+    return;
+  }
+  /* niente entra nei conti prima che tu abbia visto che cosa ho letto */
+  var letti = {};
+  FluentUp.chiedi(arr, {
+    titolo: "Movimenti · " + (cassa ? cassa.e : k),
+    dove: (cassa && cassa.az ? nomeAz(cassa.az) + " · " : "") + "prima nota di questa cassa",
+    che: cassa && cassa.n ? cassa.n : "L&#39;esportazione dei movimenti: data, descrizione, importo.",
+    colonne: { data:["data","valuta","contabil","operazione"],
+               importo:["importo","dare","avere","ammontare"] },
+    extra: function(file, letto){
+      var forza = letto && letto.tipo === "tabella" ? { d: letto.iData, imp: letto.iImp } : null;
+      return leggiFile(file, k, forza).then(function(mov){
+        letti[file.name] = mov || [];
+        return riepilogoMov(mov);
+      });
+    }
+  }).then(function(si){
+    if(!si) return;
+    arr.forEach(function(f){ applicaMov(f, k, letti[f.name]); });
+    disegna();
+  });
 }
 document.getElementById("file-dati").addEventListener("change", function(e){
   var fs = e.target.files;
@@ -1515,7 +1990,9 @@ window.FQ = {
   disegna: disegna,
   salva: salva,
   righeDaAoa: righeDaAoa,
-  daConfermare: daConfermare
+  daConfermare: daConfermare,
+  scegliCassa: function(k){ cassaScelta = k; },
+  caricaTutti: caricaTutti
 };
 
 })();
