@@ -119,9 +119,10 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
 .axis-txt{font-family:var(--mono);font-size:10.5px;fill:var(--ink-400)}
 .bar-lab{font-family:var(--mono);font-size:10px;fill:var(--ink-500);font-weight:600}
 .hover-v{stroke:var(--ink-300);stroke-width:1;stroke-dasharray:3 3}
-.note{font-size:11.5px;color:var(--ink-400);margin-top:12px;display:flex;gap:7px;align-items:flex-start}
-.note svg{width:14px;height:14px;flex:none;margin-top:1px;stroke:var(--ink-300)}
+.note{font-size:11.5px;color:var(--ink-400);margin-top:12px;line-height:1.55}
+.note svg{width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:6px;stroke:var(--ink-300)}
 .mon{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px}
+.mon.tre{grid-template-columns:repeat(auto-fit,minmax(255px,1fr))}
 @media(max-width:640px){.mon{grid-template-columns:1fr}}
 .mon-card{border:1px solid var(--line);border-radius:14px;padding:15px 16px;background:linear-gradient(180deg,var(--ink-50),var(--card))}
 .mon-card h4{font-size:12.5px;color:var(--ink-500);font-weight:600;display:flex;align-items:center;gap:7px}
@@ -223,6 +224,35 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
 .empty .ic{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;margin:0 auto 14px}
 .empty h3{font-family:var(--disp);font-weight:600;font-size:17px;color:var(--ink-900)}
 .empty p{font-size:13px;color:var(--ink-400);max-width:400px;margin:7px auto 16px}
+/* ---------- Aumenta e migliora il fatturato ---------- */
+.pan-intro{background:linear-gradient(180deg,var(--emerald-50),var(--card));border-color:var(--emerald-200)}
+.riga-strat{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:0;background:var(--card)}
+/* niente colonne "vuote" grigie quando le schede sono dispari: separo con un filo sopra */
+.cs{display:flex;gap:13px;padding:17px 18px;background:var(--card);align-items:flex-start;border-top:1px solid var(--line)}
+.cs-n{flex:0 0 auto;width:25px;height:25px;border-radius:50%;background:var(--emerald-50);
+  color:var(--emerald-700);font-family:var(--mono);font-size:12px;font-weight:600;
+  display:grid;place-items:center;border:1px solid var(--emerald-200);margin-top:1px}
+.cs h4{font-family:var(--disp);font-size:14.5px;font-weight:650;margin:0 0 5px;color:var(--ink-900)}
+.cs p{font-size:13.5px;color:var(--ink-600);margin:0 0 6px}
+.cs p:last-child{margin-bottom:0}
+.cs p.mut{color:var(--ink-400);font-size:12.5px}
+.flab{display:block;font-size:11.5px;font-weight:600;color:var(--ink-600);margin:0 0 5px}
+.flab .mo{font-weight:500;color:var(--emerald-700);background:var(--emerald-50);
+  border:1px solid var(--emerald-200);border-radius:4px;padding:0 5px;font-size:10px;margin-left:5px}
+input.fin{font-family:var(--mono);font-size:14px;color:var(--ink-900);background:var(--ink-50);
+  border:1px solid var(--ink-200);border-radius:8px;padding:7px 10px;width:92px;text-align:right}
+input.fin:focus{outline:0;border-color:var(--emerald-500);background:#fff;box-shadow:0 0 0 3px var(--emerald-50)}
+.avv-fisco{margin:0 18px 4px;padding:12px 14px;background:#fffbeb;border:1px solid #fde68a;
+  border-radius:10px;font-size:13px;color:#92400e;line-height:1.5}
+.riquadro-fonti{padding:16px 18px;font-size:13.5px;color:var(--ink-600)}
+.riquadro-fonti p{margin:0 0 10px}
+ul.fonti{list-style:none;margin:0 0 12px;padding:0;display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:4px 16px}
+ul.fonti li{font-size:13px;padding:3px 0 3px 14px;position:relative}
+ul.fonti li::before{content:"";position:absolute;left:0;top:11px;width:5px;height:5px;
+  border-radius:50%;background:var(--emerald-400)}
+ul.fonti a{color:var(--emerald-700);text-decoration:none;border-bottom:1px solid var(--emerald-200)}
+ul.fonti a:hover{border-bottom-color:var(--emerald-600)}
 </style>
 </head>
 <body>
@@ -256,6 +286,7 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
       <button data-view="cassa">Cassa</button>
       <button data-view="confronto">Confronto anni</button>
       <button data-view="accantonamenti">Accantonamenti</button>
+      <button data-view="strategie">Aumenta e migliora il fatturato</button>
       <button data-view="aggiornamento">Aggiornamento <span class="badge" id="tabBadge" style="display:none"></span></button>
       <button data-view="file">File caricati <span class="badge" id="fileBadge" style="display:none"></span></button>
     </div>
@@ -272,8 +303,10 @@ const MESI_FULL=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio
 const YEAR_COLORS={'2025':'#475569','2024':'#7c8aa0','2023':'#a3b0c2','2022':'#c2ccda','2021':'#d6deea','2020':'#e0e7f0','2019':'#e9eef4'};
 const C_PREV='#059669', C_CONS='#d97706';
 const YEAR=2026;
-const eur=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(n);
-const pct=n=>(n>=0?'+':'')+new Intl.NumberFormat('it-IT',{maximumFractionDigits:1}).format(n*100)+'%';
+/* useGrouping:"always" perche' l'italiano, da solo, non mette il punto ai numeri
+   di quattro cifre (6500 restava "6500 \u20ac"): in contabilita' si scrive 6.500 \u20ac */
+const eur=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0,useGrouping:'always'}).format(n);
+const pct=n=>(n>=0?'+':'')+new Intl.NumberFormat('it-IT',{maximumFractionDigits:1,useGrouping:'always'}).format(n*100)+'%';
 const sum=a=>a.reduce((s,x)=>s+(x==null?0:x),0);
 const sumN=(a,n)=>a.slice(0,n).reduce((s,x)=>s+(x==null?0:x),0);
 
@@ -281,7 +314,7 @@ const sumN=(a,n)=>a.slice(0,n).reduce((s,x)=>s+(x==null?0:x),0);
 const SKEY='ff_monitoraggio_v2';
 const OBJ_DEF={sanitech:{saldoMin:12500,flussoMin:12500},nsa:{saldoMin:15000,flussoMin:8700}};
 function migrate(s){
-  s=s||{}; s.version=3;
+  s=s||{}; s.version=4;
   for(const co of ['sanitech','nsa']){
     s[co]=s[co]||{};
     for(const k of ['ricavi','costiOper','buste','flussi']) s[co][k]=s[co][k]||{};
@@ -300,6 +333,7 @@ function migrate(s){
     s[co].accantonamenti.iva=s[co].accantonamenti.iva||{};
     s[co].accantonamenti.tfr=s[co].accantonamenti.tfr||{};
     s[co].weeks=s[co].weeks||{};
+    s[co].strategie=s[co].strategie||{};
   }
   return s;
 }
@@ -562,6 +596,7 @@ function render(){
   else if(state.view==='cassa')V.innerHTML=viewCassa(d);
   else if(state.view==='confronto')V.innerHTML=viewConfronto(d);
   else if(state.view==='accantonamenti')V.innerHTML=viewAccantonamenti(d);
+  else if(state.view==='strategie')V.innerHTML=viewStrategie(d,cons);
   else if(state.view==='aggiornamento')V.innerHTML=viewAggiornamento(d,cons);
   else V.innerHTML=viewFileCaricati(d);
   drawQueued(); bindLegends(V);
@@ -774,6 +809,319 @@ function accTable(co,kind,color){
   }
   return {html:`<table class="dtable"><thead><tr><th>Mese</th><th class="r">Accantonato</th><th class="r">Cumulato</th></tr></thead><tbody>${rows}<tr class="tot"><td>Totale ${new Date().getFullYear()===2026?'2026':'anno'}</td><td class="r">${eur(tot)}</td><td class="r">${eur(tot)}</td></tr></tbody></table>`, tot};
 }
+/* =====================================================================
+   AUMENTA E MIGLIORA IL FATTURATO
+   La sezione non ripete la teoria: prende i numeri già in pagina e dice
+   che cosa succede se tiri una leva invece di un'altra.
+   Fonti: il blog di Massimo Tonci (margine di contribuzione, punto di
+   pareggio, i tre numeri, il piano di cassa) e, per la parte fiscale,
+   la normativa 2026 citata in fondo alla sezione.
+   ===================================================================== */
+
+function stratCfg(){
+  const S = STORE[state.co];
+  S.strategie = S.strategie || {};
+  return S.strategie;
+}
+function setQuotaFissi(v){
+  const n = Math.max(0, Math.min(100, Number(String(v).replace(',', '.')) || 0));
+  stratCfg().quotaFissi = n; saveStore(); render();
+}
+function setAumentoPrezzi(v){
+  const n = Math.max(0, Math.min(50, Number(String(v).replace(',', '.')) || 0));
+  stratCfg().aumentoPrezzi = n; saveStore(); render();
+}
+function setTaglio(v){
+  const n = Math.max(0, Math.min(50, Number(String(v).replace(',', '.')) || 0));
+  stratCfg().taglio = n; saveStore(); render();
+}
+
+/* i crediti ancora aperti, letti dall'archivio di Recupero Crediti:
+   sta sulla stessa origine, quindi i dati sono già qui e non si
+   ricaricano. Se l'app non è mai stata aperta su questo browser,
+   la riga semplicemente non compare. */
+function creditiAperti(co){
+  let dati = null;
+  try{ dati = JSON.parse(localStorage.getItem('fluentfinance_recupero_v2')); }catch(e){ return null; }
+  if(!dati) return null;
+  const chiave = co === 'nsa' ? 'NSA' : 'Sanitech';
+  const lista = dati[chiave];
+  if(!Array.isArray(lista)) return null;
+  const oggi = new Date();
+  let tot = 0, scaduti = 0, n = 0, nScaduti = 0, peggiori = [];
+  lista.forEach(c => {
+    let resC = 0, giorniMax = 0;
+    (c.inv || []).forEach(iv => {
+      const r = Number(iv.r) || 0;
+      if(r <= 0.01) return;
+      const dt = new Date(String(iv.d) + 'T00:00:00');
+      const gg = isNaN(dt) ? 0 : Math.round((oggi - dt) / 86400000);
+      tot += r; n++; resC += r;
+      if(gg >= 30){ scaduti += r; nScaduti++; }
+      if(gg > giorniMax) giorniMax = gg;
+    });
+    if(resC > 0) peggiori.push({nome: c.name || '', res: resC, gg: giorniMax, stato: c.status || ''});
+  });
+  if(!n) return null;
+  peggiori.sort((a, b) => b.res - a.res);
+  return {tot, scaduti, n, nScaduti, peggiori: peggiori.slice(0, 5)};
+}
+
+function viewStrategie(d, cons){
+  const S = stratCfg();
+  const am = cons.actualMonths;
+
+  /* il quadro dell'anno: uso il previsionale, che è l'anno intero */
+  const ric    = sum(d.ricavi.prev26);
+  const cTot   = sum(d.costiTot.prev26);
+  const cBuste = sum(d.costiBuste.prev26);
+  const cOper  = sum(d.costiMain.prev26);
+  const utile  = ric - cTot;
+
+  /* costi fissi e variabili: la divisione non sta nei dati, quindi
+     parto da un'ipotesi leggibile — le buste restano, il materiale
+     segue il lavoro — e la lascio correggere. */
+  const quotaDef  = cTot ? Math.round(cBuste / cTot * 100) : 50;
+  const quota     = (S.quotaFissi == null ? quotaDef : S.quotaFissi);
+  const fissi     = cTot * quota / 100;
+  const variabili = cTot - fissi;
+
+  const mdcPc = ric ? (ric - variabili) / ric : 0;              /* margine di contribuzione */
+  const bep   = mdcPc > 0 ? fissi / mdcPc : null;               /* punto di pareggio */
+  const sicur = (bep != null && ric) ? (ric - bep) / ric : null; /* margine di sicurezza */
+
+  const aum = (S.aumentoPrezzi == null ? 10 : S.aumentoPrezzi);
+  const tag = (S.taglio == null ? 10 : S.taglio);
+
+  /* le tre leve, con i numeri di questa azienda */
+  const ricA     = ric * (1 + aum / 100);
+  const utileA   = ricA - cTot;                       /* più prezzo, stesso lavoro */
+  const mdcA     = ricA ? (ricA - variabili) / ricA : 0;
+  const bepA     = mdcA > 0 ? fissi / mdcA : null;
+
+  const varT     = variabili * (1 - tag / 100);
+  const utileV   = ric - (fissi + varT);
+  const mdcV     = ric ? (ric - varT) / ric : 0;
+  const bepV     = mdcV > 0 ? fissi / mdcV : null;
+
+  const fisT     = fissi * (1 - tag / 100);
+  const utileF   = ric - (fisT + variabili);
+  const bepF     = mdcPc > 0 ? fisT / mdcPc : null;
+
+  const cr = creditiAperti(state.co);
+  const giorniRic = ric ? ric / 365 : 0;
+
+  const e0 = n => eur(Math.round(n));
+  const pc1 = n => (n * 100).toFixed(1).replace('.', ',') + '%';
+  const seg = (v, good) => `<span class="${good ? 'up' : 'down'}" style="font-weight:600">${v >= 0 ? '+' : ''}${e0(v)}</span>`;
+
+  /* ---------- 1 · i tre numeri ---------- */
+  const treNumeri = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>I tre numeri da guardare</h3>
+      <p>Margine, utile e flusso di cassa. Il fatturato da solo non dice se l'azienda sta in piedi: più fatturato vuol dire più lavoro e più costi, e il denaro può uscire alla stessa velocità con cui entra.</p></div></div>
+    <div class="mon tre">
+      <div class="mon-card"><h4>Margine di contribuzione</h4><div class="big">${pc1(mdcPc)}</div>
+        <div class="cmp">Di ogni 100 € che fatturi, <b>${e0(mdcPc * 100)}</b> restano per coprire i costi fissi e fare utile.</div></div>
+      <div class="mon-card"><h4>Utile previsto 2026</h4><div class="big">${e0(utile)}</div>
+        <div class="cmp">Ricavi ${e0(ric)} − costi ${e0(cTot)} · margine ${pc1(ric ? utile / ric : 0)}</div></div>
+      <div class="mon-card"><h4>Punto di pareggio</h4><div class="big">${bep == null ? '—' : e0(bep)}</div>
+        <div class="cmp">${bep == null ? 'Serve un margine di contribuzione positivo.' :
+          'Sotto questo fatturato l\'anno chiude in perdita. Hai ' + pc1(sicur) + ' di margine di sicurezza.'}</div></div>
+    </div>
+    <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      Il punto di pareggio è <b>costi fissi ÷ margine di contribuzione</b>. La divisione fra costi fissi e variabili non sta nei dati caricati, quindi parto da un'ipotesi: le <b>buste paga restano</b> anche se il lavoro cala, il <b>materiale e le lavorazioni seguono</b> il lavoro. Correggila qui sotto se nella tua azienda va diversamente.</div>
+    <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;padding:14px 18px 18px;border-top:1px solid var(--line);margin-top:14px">
+      <div><label class="flab">Quota dei costi che resta fissa <span class="mo">modificabile</span></label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="fin" type="number" min="0" max="100" step="1" value="${quota}"
+                 onchange="setQuotaFissi(this.value)"><span class="mut">%</span></div></div>
+      <div class="mut" style="padding-bottom:9px">
+        Fissi <b>${e0(fissi)}</b> · variabili <b>${e0(variabili)}</b>
+        ${S.quotaFissi == null ? '· ipotesi di partenza: le buste sono il ' + quotaDef + '% dei costi' : '· scritta da te'}
+      </div>
+    </div>
+  </div>`;
+
+  /* ---------- 2 · le tre leve ---------- */
+  const leve = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>Le tre leve, con i tuoi numeri</h3>
+      <p>Alzare i prezzi, tagliare i costi variabili, tagliare i costi fissi. Non valgono uguale: qui si vede quale sposta di più.</p></div></div>
+    <div style="display:flex;gap:18px;align-items:flex-end;flex-wrap:wrap;padding:0 18px 4px">
+      <div><label class="flab">Aumento dei prezzi <span class="mo">modificabile</span></label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="fin" type="number" min="0" max="50" step="1" value="${aum}" onchange="setAumentoPrezzi(this.value)"><span class="mut">%</span></div></div>
+      <div><label class="flab">Taglio dei costi <span class="mo">modificabile</span></label>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="fin" type="number" min="0" max="50" step="1" value="${tag}" onchange="setTaglio(this.value)"><span class="mut">%</span></div></div>
+    </div>
+    <table class="dtable"><thead><tr><th>Se…</th><th class="r">Ricavi</th><th class="r">Costi</th>
+      <th class="r">Utile</th><th class="r">Differenza</th><th class="r">Punto di pareggio</th></tr></thead><tbody>
+      <tr><td>oggi, come da previsionale</td><td class="r">${e0(ric)}</td><td class="r">${e0(cTot)}</td>
+        <td class="r"><b>${e0(utile)}</b></td><td class="r mut">—</td><td class="r">${bep == null ? '—' : e0(bep)}</td></tr>
+      <tr><td><b>alzi i prezzi del ${aum}%</b><div class="mut sm">stesso lavoro, stessi costi</div></td>
+        <td class="r">${e0(ricA)}</td><td class="r">${e0(cTot)}</td><td class="r"><b>${e0(utileA)}</b></td>
+        <td class="r">${seg(utileA - utile, utileA >= utile)}</td><td class="r">${bepA == null ? '—' : e0(bepA)}</td></tr>
+      <tr><td><b>tagli il ${tag}% dei costi variabili</b><div class="mut sm">materiale, lavorazioni, trasporti</div></td>
+        <td class="r">${e0(ric)}</td><td class="r">${e0(fissi + varT)}</td><td class="r"><b>${e0(utileV)}</b></td>
+        <td class="r">${seg(utileV - utile, utileV >= utile)}</td><td class="r">${bepV == null ? '—' : e0(bepV)}</td></tr>
+      <tr><td><b>tagli il ${tag}% dei costi fissi</b><div class="mut sm">struttura, amministrazione, software</div></td>
+        <td class="r">${e0(ric)}</td><td class="r">${e0(fisT + variabili)}</td><td class="r"><b>${e0(utileF)}</b></td>
+        <td class="r">${seg(utileF - utile, utileF >= utile)}</td><td class="r">${bepF == null ? '—' : e0(bepF)}</td></tr>
+    </tbody></table>
+    <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      L'aumento di prezzo è la leva più forte perché <b>non porta lavoro in più</b>: i ${e0(ricA - ric)} in più sono quasi tutti utile. Tagliare i costi variabili alza il margine e <b>abbassa il pareggio</b>; tagliare i fissi abbassa il pareggio ma non cambia il margine su ogni euro venduto.</div>
+  </div>`;
+
+  /* ---------- 3 · aumentare il fatturato ---------- */
+  const fatturato = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>Aumentare il fatturato senza aumentare i costi</h3>
+      <p>Nell'ordine in cui costano meno fatica. I primi tre si fanno sui clienti che hai già.</p></div></div>
+    <div class="riga-strat">
+      <div class="cs"><div class="cs-n">1</div><div>
+        <h4>Alza i prezzi dove il margine non c'è</h4>
+        <p>È la leva della tabella qui sopra. Non serve farlo con tutti: parti dai clienti che non arrivano all'obiettivo di produzione giornaliera, quelli dove il giro costa più di quanto rende.</p>
+        <p class="mut sm">In FluentFinance, Produzione pro capite, trovi il conto per dipendente.</p></div></div>
+      <div class="cs"><div class="cs-n">2</div><div>
+        <h4>Vendi di più a chi compra già da te</h4>
+        <p>Prendi l'elenco dei clienti serviti, prepara un'offerta che mette insieme due o tre servizi con uno sconto valido solo per l'occasione, con una scadenza corta — cinque o dieci giorni — e non ripeterla. Poi misura quanti hanno risposto.</p>
+        <p class="mut sm">Una campagna di questo tipo si prepara in un pomeriggio e non costa niente oltre al tempo.</p></div></div>
+      <div class="cs"><div class="cs-n">3</div><div>
+        <h4>Recupera i clienti che si sono fermati</h4>
+        <p>Chi non viene servito da più di una cadenza non è un cliente perso finché non glielo chiedi. Riprenderlo costa molto meno che trovarne uno nuovo.</p>
+        <p class="mut sm">FluentFinance, sezione «Verifica svolgimento lavori», li elenca già mese per mese.</p></div></div>
+      <div class="cs"><div class="cs-n">4</div><div>
+        <h4>Togli di mezzo i clienti che ti costano</h4>
+        <p>Chi paga solo dopo i solleciti, chi chiede sconti a ogni rinnovo e chi lascia un utile risicato occupa le giornate che servirebbero ai clienti buoni. Prima però si misura: senza i numeri si rischia di tagliare quello sbagliato.</p>
+        ${cr ? `<p class="mut sm">Adesso hai <b>${e0(cr.tot)}</b> di crediti ancora aperti su ${cr.n} fatture${cr.scaduti ? ', di cui <b>' + e0(cr.scaduti) + '</b> scaduti da oltre 30 giorni' : ''} — ${giorniRic ? Math.round(cr.tot / giorniRic) : 0} giorni di fatturato fermi.</p>` :
+          `<p class="mut sm">L'elenco sta in Recupero Crediti.</p>`}</div></div>
+    </div>
+    ${cr && cr.peggiori.length ? `
+    <table class="dtable"><thead><tr><th>I cinque crediti più grossi oggi</th><th class="r">Residuo</th><th class="r">Fattura più vecchia</th><th>Stato</th></tr></thead><tbody>
+      ${cr.peggiori.map(p => `<tr><td>${p.nome}</td><td class="r">${e0(p.res)}</td><td class="r">${p.gg} giorni</td><td class="mut">${p.stato || '—'}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      Letti dall'archivio di Recupero Crediti, che sta su questo stesso indirizzo. Un credito incassato non aumenta il fatturato — quello è già fatturato — ma riporta in cassa soldi che hai già guadagnato.</div>` : ''}
+  </div>`;
+
+  /* ---------- 4 · i costi ---------- */
+  const costi = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>Tenere i costi al loro posto</h3>
+      <p>Il rischio di crescere è questo: il fatturato sale, i costi salgono con lui e alla fine dell'anno non è rimasto niente.</p></div></div>
+    <div class="riga-strat">
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Prima ottimizza, poi cresci</h4>
+        <p>Più lavoro vuol dire più materiale, più chilometri, più ore. Se l'azienda non è a posto prima, l'aumento di fatturato porta solo più confusione e margini peggiori, perché per prendere il lavoro in più si finisce per abbassare i prezzi.</p></div></div>
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Guarda il margine operativo ogni mese, non una volta l'anno</h4>
+        <p>Un mese per volta si vede subito se un costo si è messo a correre. A fine anno è tardi: il bilancio racconta una cosa già successa.</p>
+        <p class="mut sm">Il giro mensile sta in FluentWeek, 1ª settimana del mese.</p></div></div>
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Attento a quanto si mangia la gestione finanziaria</h4>
+        <p>Interessi, leasing e rate possono assorbire tutto il margine operativo: l'azienda produce utile e lo consegna alle banche. Quando succede, i problemi arrivano in fila — fornitori, fisco, e poi di nuovo le banche.</p></div></div>
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Lascia sempre un margine del 10%</h4>
+        <p>Nel preventivo dell'anno le uscite devono stare sotto le entrate con almeno un dieci per cento di spazio: serve a coprire gli imprevisti, che arrivano sempre, e gli errori di stima. Chi lavora al limite si blocca per un granello di sabbia.</p></div></div>
+    </div>
+  </div>`;
+
+  /* ---------- 5 · la cassa ---------- */
+  const cassa = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>La prova del nove sulla cassa</h3>
+      <p>Si fa in due minuti, con due numeri.</p></div>
+      <div><button class="btn btn-ghost" onclick="goView('cassa')">Vai alla cassa →</button></div></div>
+    <div class="riga-strat">
+      <div class="cs"><div class="cs-n">1</div><div>
+        <h4>Somma i debiti a breve</h4>
+        <p>Fornitori e collaboratori già scaduti, le scadenze dei prossimi due o tre mesi, e le imposte che pagherai a giugno sui redditi dell'anno prima.</p></div></div>
+      <div class="cs"><div class="cs-n">2</div><div>
+        <h4>Confrontali con quello che hai in cassa</h4>
+        <p>Se i debiti a breve stanno sotto la liquidità con un buon margine, l'azienda è sana. Se la superano, il problema è tanto più serio quanto più largo è lo scarto — e va affrontato subito, non a fine anno.</p></div></div>
+      <div class="cs"><div class="cs-n">3</div><div>
+        <h4>Tieni un piano di cassa scritto</h4>
+        <p>Con l'ordine delle priorità deciso prima: stipendi e contributi, poi i fornitori strategici, poi gli altri. Chi ha un piano di cassa raramente si trova senza soldi.</p></div></div>
+      <div class="cs"><div class="cs-n">4</div><div>
+        <h4>Accantona ogni mese IVA e imposte</h4>
+        <p>Mettere da parte mese per mese quello che andrà versato evita la sorpresa della scadenza, e quasi sempre l'importo da versare risulta più basso di quello accantonato: quel che avanza è margine in più.</p>
+        <p class="mut sm">La scheda Accantonamenti serve a questo.</p></div></div>
+    </div>
+  </div>`;
+
+  /* ---------- 6 · le tasse ---------- */
+  const iresStima = utile > 0 ? utile * 0.24 : 0;
+  const tasse = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>Pagare meno tasse, restando dentro le regole</h3>
+      <p>Le leve legittime sono poche e vanno decise prima della fine dell'anno, non a giugno.</p></div></div>
+    <div class="avv-fisco">
+      <b>Non sono un commercialista e questo non è un parere fiscale.</b> Le regole cambiano ogni anno e dipendono dalla situazione delle due società: quello che segue serve a sapere di cosa parlare, e ogni scelta va verificata con il tuo commercialista prima di farla.
+    </div>
+    <div class="riga-strat">
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Sapere quanto costerà, prima</h4>
+        <p>Sull'utile di una srl l'IRES ordinaria è il <b>24%</b>${utile > 0 ? `: sul previsto di quest'anno fanno circa <b>${e0(iresStima)}</b>, a cui si aggiunge l'IRAP` : ''}. È una stima grossolana — l'utile di bilancio non è l'imponibile — ma basta per capire se la cassa regge la scadenza.</p>
+        <p class="mut sm">L'IRES premiale al 20% ha riguardato il solo periodo d'imposta 2025, dichiarato nel 2026, e non risulta prorogata al 2026 (situazione a dicembre 2026).</p></div></div>
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Le assunzioni a tempo indeterminato costano meno di quanto sembra</h4>
+        <p>La maggiorazione sul costo del lavoro dei nuovi assunti a tempo indeterminato vale <b>120%</b>, e <b>130%</b> per le categorie più tutelate: si deduce dal reddito il costo maggiorato. È prevista per i periodi d'imposta 2025, 2026 e 2027.</p>
+        <p class="mut sm">Vuole un incremento vero dell'occupazione, misurato due volte: i dipendenti a tempo indeterminato a fine anno devono superare la media dell'anno prima, e deve crescere anche il numero complessivo. Un contratto a termine non rinnovato può farla saltare.</p></div></div>
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Come escono i soldi dalla società</h4>
+        <p>Compenso amministratore deliberato e calibrato sui margini, dividendi (tassati al <b>26%</b>, senza contributi, ma vogliono utili veri e riserve disponibili), TFM, rimborsi spese documentati, piani welfare. Ognuno pesa in modo diverso su utile, imposte e bancabilità del bilancio.</p>
+        <p class="mut sm">Gli errori che costano: prelevare senza giustificativo, pagare spese personali dal conto della società, e passare tutto dalla busta paga — che abbassa l'utile e rende il bilancio meno presentabile in banca.</p></div></div>
+      <div class="cs"><div class="cs-n">·</div><div>
+        <h4>Le scelte di fine anno</h4>
+        <p>Investimenti, ammortamenti, accantonamenti e la destinazione dell'utile si decidono entro dicembre: a gennaio l'anno è chiuso e non si torna indietro. È la conversazione da avere con il commercialista a novembre, con i numeri in mano.</p></div></div>
+    </div>
+  </div>`;
+
+  /* ---------- 7 · il calendario ---------- */
+  const calendario = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>Il giro che tiene insieme tutto</h3>
+      <p>Niente di nuovo da inventare: sono controlli già previsti, messi in fila.</p></div></div>
+    <table class="dtable"><thead><tr><th>Quando</th><th>Cosa</th><th>Dove</th></tr></thead><tbody>
+      <tr><td><b>Ogni mese</b></td><td>Margine, utile e cassa del mese chiuso. Quanto lascia ogni euro incassato.</td><td class="mut">Qui, e FluentQuadratura per la quadratura delle casse</td></tr>
+      <tr><td><b>Ogni mese</b></td><td>Accantonamento di IVA e imposte, prima di spendere quello che non è tuo.</td><td class="mut">Scheda Accantonamenti</td></tr>
+      <tr><td><b>Ogni mese</b></td><td>Crediti scaduti e solleciti: i soldi già guadagnati che non sono ancora rientrati.</td><td class="mut">Recupero Crediti</td></tr>
+      <tr><td><b>Ogni trimestre</b></td><td>Prezzi: quali clienti non arrivano all'obiettivo di produzione, e di quanto va alzato il listino.</td><td class="mut">FluentFinance, Produzione pro capite</td></tr>
+      <tr><td><b>Ogni trimestre</b></td><td>Punto di pareggio aggiornato: com'è cambiato il margine, e quanto fatturato serve adesso per non perdere.</td><td class="mut">Questa pagina</td></tr>
+      <tr><td><b>Novembre</b></td><td>Le scelte di fine anno con il commercialista: investimenti, assunzioni, utile.</td><td class="mut">—</td></tr>
+    </tbody></table>
+  </div>`;
+
+  /* ---------- 8 · le fonti ---------- */
+  const fonti = `
+  <div class="panel">
+    <div class="panel-head"><div><h3>Da dove viene quello che c'è scritto qui</h3></div></div>
+    <div class="riquadro-fonti">
+      <p><b>Massimo Tonci</b> — i tre numeri (margine, utile, flusso di cassa), il punto di pareggio e il margine di contribuzione, il rapporto fra crescita e costi, i clienti da lasciare andare, il piano di cassa e il margine del 10%, l'EBITDA da guardare ogni mese, i modi di prelevare da una srl.</p>
+      <ul class="fonti">
+        <li><a href="https://www.massimotonci.it/guadagnare-di-piu-fatturando-di-meno/" target="_blank" rel="noopener">Guadagnare di più fatturando di meno</a></li>
+        <li><a href="https://www.massimotonci.it/break-even-point/" target="_blank" rel="noopener">Break Even Point</a></li>
+        <li><a href="https://www.massimotonci.it/come-aumentare-il-fatturato/" target="_blank" rel="noopener">Come aumentare il fatturato del 10% in 30 giorni</a></li>
+        <li><a href="https://www.massimotonci.it/senza-soldi/" target="_blank" rel="noopener">Rimanere senza soldi</a></li>
+        <li><a href="https://www.massimotonci.it/ebitda/" target="_blank" rel="noopener">EBITDA</a></li>
+        <li><a href="https://www.massimotonci.it/come-prevedere-gli-imprevisti/" target="_blank" rel="noopener">Come prevedere gli imprevisti</a></li>
+        <li><a href="https://www.massimotonci.it/prelevare-dalla-srl/" target="_blank" rel="noopener">Prelevare dalla SRL</a></li>
+        <li><a href="https://www.massimotonci.it/controllo-di-gestione-per-chi-non-ha-tempo-da-perdere/" target="_blank" rel="noopener">Controllo di gestione per chi non ha tempo da perdere</a></li>
+      </ul>
+      <p class="mut sm">Per la parte fiscale: aliquota IRES e IRES premiale (L. 207/2024, art. 1 commi 436-444, periodo d'imposta 2025) e maggiorazione del costo del lavoro per le nuove assunzioni (D.Lgs. 216/2023 art. 4, prorogato ai periodi 2025-2027 dalla Legge di Bilancio 2025). Dati verificati a dicembre 2026: le regole fiscali cambiano ogni anno, quindi prima di decidere vanno riverificate.</p>
+    </div>
+  </div>`;
+
+  return `
+  <div class="panel pan-intro">
+    <div class="panel-head"><div><h3>Aumenta e migliora il fatturato</h3>
+      <p>L'obiettivo non è fatturare di più: è <b>chiudere l'anno con un bilancio in equilibrio</b>. Qui sotto ci sono le leve che lo spostano davvero, calcolate sui numeri di ${d.short}, e l'ordine in cui conviene tirarle.</p></div></div>
+  </div>
+  ${treNumeri}${leve}${fatturato}${costi}${cassa}${tasse}${calendario}${fonti}`;
+}
+
 function viewAccantonamenti(d){
   const iva=accTable(state.co,'iva','#0e7490'), tfr=accTable(state.co,'tfr','#7c3aed');
   return `
