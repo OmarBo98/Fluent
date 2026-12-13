@@ -19571,12 +19571,12 @@ const SEED = [
   { id:"daniele",   nome:"Firera Daniele",      az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:55, ratei:144 },
   { id:"gianni",    nome:"Alecci Giovanni",     az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:60, ratei:238 },
   { id:"luca",      nome:"Lo Medico Luca",      az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:55, ratei:238 },
-  { id:"rosanna",   nome:"Di Raimondo Rosanna", az:"A", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true },
+  { id:"rosanna",   nome:"Di Raimondo Rosanna", az:"A", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true, noPres:true },
   { id:"omar-a",    nome:"Bosco Omar",          az:"A", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true },
-  { id:"salvatore", nome:"Bosco Salvatore",     az:"B", ruolo:"tecnico", tipo:"giornaliera", tariffa:0,  ratei:0, daCompletare:true },
+  { id:"salvatore", nome:"Bosco Salvatore",     az:"B", ruolo:"tecnico", tipo:"giornaliera", tariffa:0,  ratei:0, daCompletare:true, noPres:true },
   { id:"giacomo",   nome:"Aprile Giacomo",      az:"B", ruolo:"tecnico", tipo:"giornaliera", tariffa:50, ratei:136 },
-  { id:"amici",     nome:"Amici Giuseppe",      az:"B", ruolo:"tecnico", tipo:"mensile",     tariffa:200, ratei:0 },
-  { id:"belluardo", nome:"Belluardo Salvo",     az:"B", ruolo:"ufficio", tipo:"oraria",      tariffa:6.25, ratei:134 },
+  { id:"amici",     nome:"Amici Giuseppe",      az:"B", ruolo:"tecnico", tipo:"mensile",     tariffa:200, ratei:0, noPres:true },
+  { id:"belluardo", nome:"Belluardo Salvo",     az:"B", ruolo:"ufficio", tipo:"oraria",      tariffa:7.5, ratei:134 },
   { id:"omar-b",    nome:"Bosco Omar",          az:"B", ruolo:"ufficio", tipo:"mensile",     tariffa:0,  ratei:0, daCompletare:true },
   /* nel foglio presenze Sanitech di settembre 2026; da ottobre non lavora più */
   { id:"marletta",  nome:"Marletta Salvatore",  az:"A", ruolo:"tecnico", tipo:"giornaliera", tariffa:0,  ratei:0, daCompletare:true, al:"2026-09" }
@@ -19662,6 +19662,18 @@ function migra(){
     if (!S.dip.some(x => x.id === d.id)) S.dip.push(Object.assign({ attivo:true, sig:"" }, d));
   });
   if (!S.layer) S.layer = "o";
+  /* Correzioni decise a dicembre 2026, da applicare anche a chi ha già i
+     suoi dati salvati — ma una volta sola: se dopo Omar cambia qualcosa a
+     mano, quella che vale è la sua. */
+  if (!S.ritocco2612){
+    S.ritocco2612 = 1;
+    const bel = S.dip.find(d => d.id === "belluardo");
+    if (bel){ bel.tipo = "oraria"; if (num(bel.tariffa) === 6.25) bel.tariffa = 7.5;
+              if (!num(bel.ratei)) bel.ratei = 134; }
+    ["salvatore", "rosanna", "amici"].forEach(id => {
+      const d = S.dip.find(x => x.id === id); if (d) d.noPres = true;
+    });
+  }
   /* lo storico entra una volta sola: dopo è roba sua, si corregge e resta */
   if (!S.storicoVisto){
     S.storicoVisto = 1;
@@ -19830,6 +19842,14 @@ function inServizio(d, k){
 function visibili(){
   const az = azSel();
   return S.dip.filter(d => (!az || d.az === az) && ((d.attivo !== false && inServizio(d)) || haDati(d.id)));
+}
+/* Il foglio presenze non è l'elenco dei dipendenti: c'è chi è in forza,
+   prende la sua busta e compare in tutte le altre pagine, ma le ore non le
+   segna nessuno — chi è a fisso, chi non timbra. Metterlo lì vuol dire una
+   riga vuota tutti i mesi, e una riga vuota sembra un dimenticanza.
+   Il segno si mette e si toglie dalla scheda del dipendente. */
+function visibiliPres(){
+  return visibili().filter(d => !d.noPres);
 }
 /* C'è qualcosa, in questo mese, che riguarda questo dipendente? Non sono
    solo le presenze: chi ha un acconto, un rimborso, un buono o una
@@ -20337,7 +20357,7 @@ function renderPres(host, R){
       })
     : giorni(S.mese).map(g => Object.assign({ k:S.mese,
         iso:S.mese + "-" + String(g.d).padStart(2, "0") }, g));
-  const ds = visibili();
+  const ds = visibiliPres();
   const intOk = !!OPT.giorniInterventi;
   const giorniInt = intOk ? OPT.giorniInterventi(S.mese) : null;
   /* nella settimana a cavallo servono anche le giornate dell'altro mese */
@@ -20565,7 +20585,12 @@ function calcolaTec(id, k){
   const scritto = TEC_CAMPI.some(f => v[f] != null);
   /* quanto vale una giornata, comunque sia pagato */
   const gg = d.tipo === "giornaliera" ? tar : (d.tipo === "oraria" ? tar * og : 0);
-  const ordinario = d.tipo === "mensile" ? tar : (v.gl || 0) * gg;
+  /* Chi è pagato a ore le ore le fa quando servono, non otto al giorno:
+     per lui la prima casella sono ORE lavorate, e si moltiplicano per la
+     tariffa oraria. Ferie, malattia e festivi restano in giornate, e una
+     giornata vale le sue otto ore. */
+  const aOre = d.tipo === "oraria";
+  const ordinario = d.tipo === "mensile" ? tar : (v.gl || 0) * (aOre ? tar : gg);
   /* le ferie pagate valgono una giornata; chi è a fisso le ha già dentro */
   const ferieEur = d.tipo === "mensile" ? 0 : (v.fe || 0) * gg;
   /* il sabato è giornata straordinaria e si paga a sé: una base per ogni
@@ -20611,7 +20636,9 @@ function tecVoci(r){
   const b = r.byron, bd = r.bd || byronDettaglio(r.id);
   const gN = n => (Math.round(n * 100) / 100).toLocaleString("it-IT", {useGrouping:"always",  useGrouping:"always" });
   return [
-    { k:"gl", et:"Giorni lavorati ordinari", b:bd.ordGg,        t:r.gl, fmt:gN },
+    r.d.tipo === "oraria"
+      ? { k:"gl", et:"Ore lavorate ordinarie", b:bd.ordOre != null ? bd.ordOre : bd.ordGg * (num(S.tariffe.oreGiorno) || 8), t:r.gl, fmt:oreHM, h:1 }
+      : { k:"gl", et:"Giorni lavorati ordinari", b:bd.ordGg,        t:r.gl, fmt:gN },
     { k:"s",  et:"Ore di straordinario", b:b.sTot,              t:r.s,  fmt:oreHM, h:1 },
     { k:"n",  et:"Ore notturne",         b:b.n,                 t:r.n,  fmt:oreHM, h:1 },
     { k:"sg", et:"Sabati lavorati",       b:bd.sabGg,            t:r.sg, fmt:gN },
@@ -20784,7 +20811,7 @@ function disegnaGiorno(){
 }
 
 function tabellaTec(){
-  const rows = visibili().map(d => calcolaTec(d.id));
+  const rows = visibiliPres().map(d => calcolaTec(d.id));
   const scritti = rows.filter(r => r.scritto).length;
   const tot = f => rows.reduce((a, r) => a + (r[f] || 0), 0);
   const cella = (f, val, u, tit) => `<input class="bp-in num bp-tcel" data-bptec="${f}"
@@ -20846,7 +20873,8 @@ function tabellaTec(){
     ${sforo ? `<div class="bp-note warn"><b>Qualcuno ha superato il monte ferie.</b>
       I giorni oltre il monte restano scritti e pagati: li trovi in rosso qui sotto.</div>` : ""}
     <div class="bp-tw"><table class="bp-t bp-tec fitta${nCol >= 19 ? " molte" : ""}"><thead><tr>
-      <th>Dipendente</th><th class="n" title="Solo i giorni ordinari: sabati, festivi e malattia si contano a parte">Giorni ordinari</th><th class="n">Straord.</th>
+      <th>Dipendente</th><th class="n" title="Solo i giorni ordinari: sabati, festivi e malattia si contano a parte. Per chi è pagato a ore qui vanno le ore, non le giornate">${
+        rows.some(r => r.d.tipo === "oraria") ? "Ordinari<span class=\"bp-u\">gg / h</span>" : "Giorni ordinari"}</th><th class="n">Straord.</th>
       <th class="n">Notturno</th><th class="n grp">Sabati</th><th class="n">Ore di sabato</th>
       <th class="n grp">Festivi</th><th class="n">Ore nei festivi</th>
       <th class="n grp">Malattia</th><th class="n">Ferie pagate</th>
@@ -20864,7 +20892,9 @@ function tabellaTec(){
       h += `<tr data-id="${r.id}"${r.scritto ? ' class="tec-on"' : ""}>
         <td><span class="bp-nm">${esc(r.d.nome)}</span>${r.d.ruolo === "ufficio" ? '<span class="bp-tag uff">ufficio</span>' : ""}${
           r.scritto ? '<span class="bp-tag man">comunicato</span>' : ""}</td>
-        <td class="n">${cella("gl", r.gl, "gg", "Giorni lavorati ordinari: senza i sabati, i festivi e la malattia, che hanno le loro caselle")}</td>
+        <td class="n">${r.d.tipo === "oraria"
+          ? cella("gl", r.gl, "h", "Ore lavorate ordinarie, pagate " + eur(num(r.d.tariffa)) + " l'ora: 7:50 sono sette ore e cinquanta minuti")
+          : cella("gl", r.gl, "gg", "Giorni lavorati ordinari: senza i sabati, i festivi e la malattia, che hanno le loro caselle")}</td>
         <td class="n">${cella("s", r.s, "h", "Ore di straordinario: 7:50 sono sette ore e cinquanta minuti")}</td>
         <td class="n">${cella("n", r.n, "h", "Ore notturne: 7:50 sono sette ore e cinquanta minuti")}</td>
         <td class="n grp">${cella("sg", r.sg, "gg", "Sabati lavorati: ognuno vale " + eur(tarDi(r.d, "sabBase")) + " di base")}</td>
@@ -21433,9 +21463,9 @@ function renderDip(host){
     <p class="bp-d">«A giornata»: la paga di una giornata da ${T.oreGiorno} ore, le giornate parziali in proporzione. «A ore»: la paga di un'ora. «Fisso mensile»: l'importo del mese.
       La quota di 13ª e 14ª è quella di un mese e scatta quando il dipendente ha almeno una presenza (o sempre, se è a fisso mensile).</p>
     <div class="bp-tw"><table class="bp-t fitta"><thead><tr><th>Nome</th><th>Azienda</th><th>Ruolo</th><th>Paga</th>
-      <th class="n">Importo <span class="bp-mod">modificabile</span></th><th class="n">13ª + 14ª al mese</th>${sigs ? "<th>Nome in Analisi interventi</th>" : ""}<th title="Lascia vuoto se lavora ancora">Ultimo mese di lavoro</th><th>Attivo</th><th></th></tr></thead><tbody>`;
+      <th class="n">Importo <span class="bp-mod">modificabile</span></th><th class="n">13ª + 14ª al mese</th>${sigs ? "<th>Nome in Analisi interventi</th>" : ""}<th title="Lascia vuoto se lavora ancora">Ultimo mese di lavoro</th><th>Attivo</th><th title="Chi non timbra le ore non ha motivo di comparire nel foglio presenze: la riga vuota tutti i mesi sembra una dimenticanza">Nel foglio presenze</th><th></th></tr></thead><tbody>`;
   ["A","B"].forEach(a => {
-    h += `<tr class="az"><td colspan="${sigs ? 10 : 9}">${AZ[a]}</td></tr>`;
+    h += `<tr class="az"><td colspan="${sigs ? 11 : 10}">${AZ[a]}</td></tr>`;
     S.dip.filter(d => d.az === a).forEach(d => {
       const manca = !num(d.tariffa);
       h += `<tr data-did="${d.id}"${d.attivo === false ? ' style="opacity:.55"' : ""}>
@@ -21450,6 +21480,7 @@ function renderDip(host){
           `<option value="${esc(s.sig)}"${s.sig === d.sig ? " selected" : ""}>${esc(s.nome)}</option>`).join("")}</select></td>` : ""}
         <td><input type="month" class="bp-in" data-bpd="al" value="${d.al || ""}" style="width:140px${d.al && d.al < S.mese ? ";color:var(--s-mut2)" : ""}"></td>
         <td><input type="checkbox" data-bpd="attivo"${d.attivo !== false ? " checked" : ""}></td>
+        <td title="Spento, non compare nel foglio presenze e ore: resta in tutto il resto"><input type="checkbox" data-bpd="noPres"${d.noPres ? "" : " checked"}></td>
         <td><button class="bp-x" data-bp="dipDel" title="Elimina">✕</button></td></tr>`;
     });
   });
@@ -22555,8 +22586,11 @@ function cablaggio(root){
     if (t.dataset.bptec){
       const id = t.closest("tr").dataset.id, f = t.dataset.bptec, rec = tecDi(id);
       /* straordinario, notturno e sabato sono ore: "7:50" vale sette ore e
-         cinquanta. Giorni e giornate restano numeri normali. */
-      const leggi = TEC_ORE.indexOf(f) >= 0 ? oreNum : num;
+         cinquanta. Giorni e giornate restano numeri normali. Per chi è
+         pagato a ore anche la prima casella è un orario. */
+      const suo = dip(id);
+      const aOre = TEC_ORE.indexOf(f) >= 0 || (f === "gl" && suo && suo.tipo === "oraria");
+      const leggi = aOre ? oreNum : num;
       if (String(t.value).trim() === "") delete rec[f]; else rec[f] = leggi(t.value);
       tecPulisci(id);
       salva(); ridisegna(); return;
@@ -22629,6 +22663,7 @@ function cablaggio(root){
       const d = dip(t.closest("tr").dataset.did), k = t.dataset.bpd;
       if (k === "tariffa" || k === "ratei"){ d[k] = num(t.value); if (k === "tariffa" && d[k]) delete d.daCompletare; }
       else if (k === "attivo") d.attivo = t.checked;
+      else if (k === "noPres"){ if (t.checked) delete d.noPres; else d.noPres = true; }
       else if (k === "sig"){ d.sig = t.value; d.sigManuale = true; }
       else d[k] = t.value;
       salva(); ridisegna(); return;
