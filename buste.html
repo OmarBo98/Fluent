@@ -3146,6 +3146,12 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 
 /* colonne affiancate dove servono */
 .ff-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.ff-nm-dx{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.ff-nm-ri{appearance:none;border:1px solid var(--s-line);background:#fff;color:var(--s-ink2);
+  font-family:inherit;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;
+  white-space:nowrap}
+.ff-nm-ri:hover{border-color:var(--s-em);color:var(--s-em-d)}
+.ff-nm-ri[disabled]{opacity:.5;cursor:default}
 /* il valore che arriva da solo dal gestionale: si vede che non l'hai
    scritto tu, e sparisce appena scrivi qualcosa nella casella */
 .ff-auto{display:block;font-style:normal;font-size:10.5px;color:var(--s-em);
@@ -11189,10 +11195,13 @@ FF.renderNuovoMese = function(){
           <div class="ff-nm-a">→ ${v.a}</div>
           <div class="ff-nm-st">${v.ok ? "✓ " : ""}${v.st}</div>
         </div>
-        <div class="doc ff-nm-box${v.ok ? " ok" : ""}" data-nm="${v.id}">
-          <div class="doc-h">${v.ok ? "Sostituisci" : "Carica"}</div>
-          <small>trascina o clicca</small>
-          <input type="file" accept="${v.accept}" multiple hidden>
+        <div class="ff-nm-dx">
+          <div class="doc ff-nm-box${v.ok ? " ok" : ""}" data-nm="${v.id}">
+            <div class="doc-h">${v.ok ? "Sostituisci" : "Carica"}</div>
+            <small>trascina o clicca</small>
+            <input type="file" accept="${v.accept}" multiple hidden>
+          </div>
+          <button type="button" class="ff-nm-ri" data-ri="${v.id}" hidden>Ricarica lo stesso file</button>
         </div>
       </div>`).join("")}</div>
 
@@ -11211,6 +11220,34 @@ FF.renderNuovoMese = function(){
   voci.forEach(v => cablaNuovoMese(v));
   FF.mesiCaricati("ffMesiNM");
   FF.altroveNM(voci);
+  FF.cablaRicarica(voci);
+};
+
+/* ─── «Ricarica lo stesso file» ───
+   Il file che hai già caricato sta nell'archivio comune: quando cambia il
+   modo di leggerlo non c'è motivo di andarlo a ripescare nel computer.
+   Il bottone compare solo se quel file c'è davvero. */
+FF.cablaRicarica = function(voci){
+  if (!window.FluentArchivio || !window.FluentUp) return;
+  const app = window.FF_NOME || "fluent";
+  voci.forEach(v => {
+    const b = document.querySelector('.ff-nm-ri[data-ri="' + v.id + '"]');
+    if (!b) return;
+    const box = ffBox(FF_BOX[v.id] || v.id);
+    FluentArchivio.elenco([box]).then(recs => {
+      const r = recs[0];
+      if (!r) return;
+      b.hidden = false;
+      b.title = r.nome + " · caricato il " + new Date(r.quando).toLocaleDateString("it-IT");
+      b.onclick = () => {
+        b.disabled = true; b.textContent = "Rileggo…";
+        FluentArchivio.prendi(r.id).then(x => {
+          if (!x){ b.disabled = false; b.textContent = "Ricarica lo stesso file"; return; }
+          Promise.resolve(v.go([x.file])).then(() => FF.renderNuovoMese());
+        });
+      };
+    }).catch(() => {});
+  });
 };
 
 /* ─── i file caricati nelle altre app ───
@@ -12408,7 +12445,7 @@ FF.renderOreRiep = function(){
       <td class="n">${campo("tr", tra)}</td>
       <td class="n">${campo("pm", scritto)}${daSolo ? `<i class="ff-auto" title="${
         esc([man.mag ? "magazzino " + oh(man.mag / 60) : "", man.fur ? "furgone " + oh(man.fur / 60) : "",
-             man.alt ? "altro riordino " + oh(man.alt / 60) : ""].filter(Boolean).join(" · "))
+             man.alt ? "non specificato " + oh(man.alt / 60) : ""].filter(Boolean).join(" · "))
         }">dal gestionale: ${oh(auto)}</i>` : ""}</td>
       <td class="n">${(pagate || inter) ? oh(altro) : '<span class="mut">—</span>'}</td>
     </tr>`;
@@ -12419,9 +12456,9 @@ FF.renderOreRiep = function(){
     <div class="ff-group-h">Dove sono finite le ore<span class="src">${esc(etichetta)}</span></div>
     <p class="ff-group-d">Le <b>ore pagate</b> vengono dal foglio presenze, le <b>ore sugli
       interventi</b> dal gestionale, e contano solo il lavoro sui clienti. Le visite che nel
-      foglio si chiamano <b>riordino magazzino</b> o <b>riordino furgone</b> non sono clienti:
-      sono tempo speso su quelle mansioni, e vanno da sole nella colonna della pulizia del
-      mezzo e magazzino. La differenza che resta è tempo che il gestionale non traccia:
+      foglio si chiamano <b>riordino magazzino</b>, <b>riordino furgone</b> o
+      <b>cliente interno</b> non sono clienti: sono tempo speso su quelle mansioni, e vanno
+      da sole nella colonna della pulizia del mezzo e magazzino. La differenza che resta è tempo che il gestionale non traccia:
       scrivi quanto è andato in tragitti, correggi la pulizia se il conto non torna, e quello
       che avanza lo chiamiamo «altro» — attese, ufficio, imprevisti. Le ore che scrivi qui non
       cambiano la paga: servono solo a sapere dove va la giornata.</p>
@@ -17229,9 +17266,30 @@ function findCol(headers,...cands){
   return null;
 }
 
+/* Quando cambia il modo di riconoscere le mansioni, le righe già caricate
+   porterebbero ancora l'etichetta vecchia — e Omar dovrebbe ricaricare tutti
+   i file per vedere il risultato. Non serve: il nome del cliente è dentro la
+   riga, quindi l'etichetta si ricalcola all'avvio. Il numero va alzato ogni
+   volta che si tocca MANSIONI o RE_INTERNO. */
+const MANSIONI_VER=2;
+function rileggiMansioni(){
+  if(state.settings.mansioniVer===MANSIONI_VER) return 0;
+  let n=0;
+  (state.files||[]).forEach(f=>{
+    (f.rows||[]).forEach(r=>{
+      const m=mansioneDi(r.cliente);
+      if(r.mansione!==m||r.interno!==!!m){ r.mansione=m; r.interno=!!m; n++; }
+    });
+  });
+  state.settings.mansioniVer=MANSIONI_VER;
+  return n;
+}
+
 function applyState(s){
   scadiRighe();
   if(s) applicaSalvato(s);
+  /* le etichette delle mansioni si rifanno senza ricaricare i file */
+  try{ if(rileggiMansioni()) persist(); }catch(e){ console.warn("mansioni:",e); }
   /* La flotta si sistema appena l'archivio è in piedi — anche quando non
      c'è nessun archivio salvato, che è il caso di chi apre l'app la prima
      volta. Spostare la polizza dai costi accessori sui mezzi cambia dei
@@ -17339,7 +17397,11 @@ const RE_INTERNO=/client[ei]\s*intern|sede\s*(azienda|interna)|lavori\s*intern/i
 const MANSIONI=[
   {k:"magazzino", re:/\briordin\w*\b[^a-z]{0,12}\bmagazzin/i,          et:"Riordino magazzino"},
   {k:"furgone",   re:/\briordin\w*\b[^a-z]{0,12}\b(furgon|mezz|auto)/i, et:"Riordino furgone"},
-  {k:"riordino",  re:/^\s*riordin/i,                                     et:"Altro riordino"}
+  {k:"riordino",  re:/^\s*riordin/i,                                     et:"Altro riordino"},
+  /* I tecnici non scrivono sempre quale delle due: spesso mettono solo
+     «cliente interno». È lo stesso tempo, senza l'etichetta — va contato
+     con gli altri lavori interni, non fra i clienti. */
+  {k:"interno",   re:RE_INTERNO,                                         et:"Lavoro interno, non specificato"}
 ];
 function mansioneDi(cliente){
   const c=String(cliente||"");
@@ -17367,7 +17429,7 @@ function extractRows(json){
     const id=String(r[cId]!=null&&r[cId]!==""?r[cId]:op+"|"+d.getTime()+"|"+i);
     const mans=mansioneDi(cliente);
     const comune={
-      base:id, cliente, mansione:mans, interno:!!mans||RE_INTERNO.test(cliente),
+      base:id, cliente, mansione:mans, interno:!!mans,
       durRaw:isNaN(durRaw)?0:durRaw,
       y:d.getFullYear(),m:d.getMonth(),day:d.getDate(),
       dayKey:d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()),
@@ -19378,6 +19440,7 @@ window.FFI = {
   compute: compute, computeRicavi: computeRicavi, anomalies: anomalies,
   estremiGiorni: estremiGiorni,
   mansioni: MANSIONI, etMansione: etMansione, mansioneDi: mansioneDi,
+  rileggiMansioni: rileggiMansioni,
   anomaliePending: anomaliePending,
   servedClients: servedClients, listino: listino, periodLabel: periodLabel,
   /* usati dai ponti verso Produzione */
