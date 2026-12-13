@@ -1804,6 +1804,11 @@ table.cons-tab tfoot td{border-top:1px solid var(--s-line2);padding-top:10px}
 }
 
 .ff-sub-d{font-size:11.5px;color:var(--s-mut2);margin-top:1px}
+/* «forfait»: il costo c'è, ma lo dicono le ore, non ancora la busta paga.
+   Tratteggiata apposta — un bordo che non si è ancora chiuso. */
+.ff-forfait{display:inline-block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;
+  font-weight:650;padding:1px 6px;border-radius:5px;vertical-align:1px;margin-left:2px;
+  background:#FBF0E2;color:#8A5A12;border:1px dashed #DCBF8E;cursor:help}
 /* due riquadri di caricamento affiancati: fatture singole e lista fatture */
 .ff-due-drop{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
 .ff-due-drop>*{margin:0}
@@ -2480,6 +2485,7 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 .mP .chip{display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;padding:2px 6px;border-radius:5px;margin-left:7px;vertical-align:1px}
 .mP .chip.inv{background:#FFF4DF;color:#9A6207;border:1px solid #F0DCB0}
 .mP .chip.cat{background:#E7F3EF;color:#0A6650;border:1px solid #BFE0D5}
+.mP .chip.forf{background:#FBF0E2;color:#8A5A12;border:1px dashed #DCBF8E}
 .mP .taxr .taxgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;align-items:start}
 @media(max-width:1000px){.mP .taxr .taxgrid{grid-template-columns:1fr}}
 .mP .taxcol-h{font-family:var(--disp);font-size:13px;font-weight:600;color:var(--text);margin-bottom:8px;padding-bottom:6px;border-bottom:2px solid var(--line)}
@@ -5682,6 +5688,18 @@ FF.intSummary  = function(){ return riepilogo("int",  intSummaryCalc); };
    costo aggiuntivo mentre era già dentro il totale.                        */
 const COSTI_MANODOPERA = ["manodopera", "inps", "irpef", "tfr", "inail"];
 
+/* La parola che accompagna un costo del personale non ancora confermato
+   dalla busta paga. Una sola, scritta in un posto solo, così dice la
+   stessa cosa dovunque compaia. */
+FF.senzaBuste = function(){
+  try { return !(window.FFP && FFP.busteLette && FFP.busteLette()); }
+  catch(e){ return true; }
+};
+FF.segnoForfait = function(testo){
+  return '<span class="ff-forfait" title="Stimato dalle ore lavorate del mese. '
+       + 'Diventa certo quando carichi le buste paga.">' + (testo || "forfait") + '</span>';
+};
+
 FF.famiglieCosti = function(d){
   const f = { mano:0, acq:0, acc:0 };
   if (!d || !d.ACTIVE || typeof d.net !== "function") return f;
@@ -5711,6 +5729,7 @@ function prodSummaryCalc(){
     ebitda: d.ebitda, ebitdaPct: d.ebitdaPct, netto: d.imponibileVendite,
     passivo: d.impFatturePassive,
     costi: d.totaleCostiNetto, iva: d.ivaDaVersare, famiglie: FF.famiglieCosti(d),
+    manoForfait: !!d.manoForfait,
     ammort: d.val && d.val["ammort"] || 0,
     bepReady: d.bepReady, bepUnit: d.bepUnit, visite: d.visite, margineSic: d.margineSic,
     daAssegnare: free.length, daAssegnareTot: free.reduce((s,u) => s + u.tot, 0),
@@ -8283,8 +8302,12 @@ FF.renderProGen = function(){
     righe.push({ t:"Fatturato imponibile", v:p.netto, d:"quello che hai fatturato, IVA esclusa" });
     righe.push({ t:"Costi totali netti", v:-p.costi,
                  d:"tutto quello che è uscito nel mese, con l'IVA già scorporata dove è recuperabile" });
-    righe.push({ dic:true, t:"di cui manodopera", v:-f.mano,
-                 d:"buste paga, retribuzioni, INPS, IRPEF, TFR e INAIL" + quota(f.mano) });
+    righe.push({ dic:true,
+                 t:"di cui manodopera" + (p.manoForfait ? " " + FF.segnoForfait() : ""),
+                 v:-f.mano,
+                 d:(p.manoForfait
+                     ? "stimata dalle ore lavorate: le buste del mese non sono ancora caricate"
+                     : "buste paga, retribuzioni, INPS, IRPEF, TFR e INAIL") + quota(f.mano) });
     righe.push({ dic:true, t:"di cui acquisti e servizi", v:-f.acq,
                  d:"l'imponibile delle fatture passive del mese" + quota(f.acq) });
     righe.push({ dic:true, ult:true, t:"di cui costi accessori", v:-f.acc,
@@ -8315,8 +8338,11 @@ FF.renderProGen = function(){
     ${m && m.tCos ? `<div class="ff-kpi3" style="margin-top:14px">
       <div><span class="k">${p ? "Fatturato imponibile" : "Ricavi a listino"}</span><span class="v">${eur(base)}</span>
         ${p ? `<span class="sub">a listino ${eur(ricList)}</span>` : ""}</div>
-      <div><span class="k">Costi per dipendente</span><span class="v">${eur(cosList)}</span>
-        <span class="sub">dal dettaglio per dipendente</span></div>
+      <div><span class="k">Costi per dipendente${
+          FF.senzaBuste() ? " " + FF.segnoForfait() : ""}</span><span class="v">${eur(cosList)}</span>
+        <span class="sub">${FF.senzaBuste()
+          ? "dalle ore lavorate: le buste del mese non sono ancora caricate"
+          : "dal dettaglio per dipendente"}</span></div>
       <div><span class="k">Margine</span><span class="v ${marg >= 0 ? "" : "neg"}">${eur(marg)}</span>
         <span class="sub">${base ? dec(marg / base * 100) + (p ? "% del fatturato" : "% del listino") : "—"}</span></div>
       <div><span class="k">Ricavi / costi</span><span class="v">${Math.round(base / cosList * 100)}%</span></div>
@@ -16159,6 +16185,17 @@ function compute(){
      scrivendo nella cella, e quello che si scrive e' la media stessa. */
   const OV = eff ? costOverridesEff : {};
   Object.keys(OV).forEach(k=>{ const v=OV[k]; if(v!=null&&!isNaN(v)){ val[k]=v; } });
+
+  /* Niente buste e nessun importo scritto a mano: il costo del personale
+     lo danno le ore lavorate, e si chiama forfait. Vale solo nella colonna
+     del mese: i medi previsti sono una media per definizione, e non hanno
+     bisogno che glielo si ricordi. */
+  let manoForfait = false;
+  if (eff && !(OV['manodopera'] != null && !isNaN(OV['manodopera']))){
+    const stima = manoDalleOre();
+    if (stima > 0){ val['manodopera'] = stima; manoForfait = true; }
+  }
+
   // segno: voci con sign:-1 (note di credito) riducono i costi
   LN.forEach(l=>{ if(l.sign===-1) val[l.key]=-Math.abs(val[l.key]||0); });
 
@@ -16204,7 +16241,7 @@ function compute(){
   const bepEuro = bepUnit*prezzo;
   const margineSic = visite - bepUnit;
 
-  return {ivaR,visite,bepReady,val,lordo,imponibileVendite,ivaVendite,totaleCostiLordo,impFatturePassive,ivaAcquisti,
+  return {ivaR,visite,bepReady,val,lordo,imponibileVendite,ivaVendite,totaleCostiLordo,impFatturePassive,ivaAcquisti, manoForfait,
     ivaDaVersare,totaleCostiNetto,utileOperLordo,utileOperPct,ebitda,ebitdaPct,
     varNet,fixNet,prezzo,cvu,mcu,bepUnit,bepEuro,margineSic,net,eff,ACTIVE,
     assegnato:assignedSum};
@@ -16325,7 +16362,9 @@ function render(){
     if(key==='ammort' && !vp && !ve && !ov) return;
     const fornChip = (l.matchByCo&&l.matchByCo[DASH.company]&&l.matchByCo[DASH.company][0])||VISIT_NOTE[key]||'fattura';
     let chip='';
-    if(key==='manodopera') chip=`<span class="chip cat">buste paga</span>`;
+    if(key==='manodopera') chip = dEff.manoForfait
+      ? `<span class="chip forf" title="Stimata dalle ore lavorate del mese. Diventa certa quando carichi le buste paga.">forfait</span>`
+      : `<span class="chip cat">buste paga</span>`;
     else if(l.calc==='royalties') chip=`<span class="chip cat">${ROY_PCT*100}% del fatturato \u2212 ${ROY_RID*100}%</span>`;
     else if(l.src==='invoice') chip=`<span class="chip inv">${fornChip}</span>`;
     else if(l.src==='category'||assignedInMode(key,true)) chip=`<span class="chip cat">assegnata</span>`;
@@ -16835,6 +16874,45 @@ async function readBuste(buf){
    Estrae le deleghe F24 ("Imposte e tasse:Delega Unificata"), per data valuta e importo. */
 
 function curMonthObj(){return currentKey?co().months[currentKey]:null;}
+
+/* ── La manodopera prima che arrivino le buste ────────────────────────
+   Il costo del personale del mese si sa per certo solo quando le buste
+   paga sono state lette: lì dentro c'è quello che è stato davvero pagato.
+   Prima di allora però il numero non è ignoto: le ore lavorate ci sono già
+   — presenze, straordinari, sabati, festivi, malattia, ratei — e da quelle
+   il costo si deduce. È una stima buona, non un indovinello.
+   Si mostra, perché un EBITDA calcolato con il personale a zero mente più
+   di uno calcolato con una stima. Ma si porta addosso la parola «forfait»
+   finché la busta non viene a dire com'è andata davvero. */
+/* Il conto costa: rifà le presenze di ogni dipendente, giorno per giorno.
+   compute() gira decine di volte per un disegno solo — e l'andamento lo
+   chiama dodici volte, una per mese — quindi il risultato si tiene da
+   parte. Lo si butta via quando le paghe cambiano, e lo fa il modulo delle
+   paghe stesso chiamando FFP.scordaMano() a ogni salvataggio: così il
+   numero non resta mai indietro di un'ora rispetto alle ore scritte. */
+let manoCache = {};
+function manoDalleOre(k){
+  if (!window.FFB || !FFB.totaleMese) return 0;
+  k = k || currentKey;
+  if (!/^\d{4}-\d{2}$/.test(k || "")) return 0;
+  /* Produzione chiama le aziende «Sanitech» e «NSA», le paghe «A» e «B»:
+     stessa azienda, due alfabeti, e qui si traduce. */
+  const az = DASH.company === "NSA" ? "B" : "A";
+  const ch = k + "|" + az;
+  if (manoCache[ch] !== undefined) return manoCache[ch];
+  let v = 0;
+  try {
+    const t = FFB.totaleMese(k, az);
+    v = (t > 0 && isFinite(t)) ? Math.round(t * 100) / 100 : 0;
+  } catch(e){ v = 0; }
+  manoCache[ch] = v;
+  return v;
+}
+/* le buste del mese aperto sono state lette? */
+function busteLette(){
+  const pay = (curMonthObj() || {}).payroll || {};
+  return !!(pay.busteList && pay.busteList.length);
+}
 /* Un valore letto da un file (buste paga, F24) riguarda il mese che quel
    file racconta: va nella colonna del mese e basta. Prima entrava anche
    nei medi previsti, e la media cambiava ogni volta che si caricava un
@@ -17088,6 +17166,11 @@ window.FFP = {
   render: render, compute: compute, switchCompany: switchCompany,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   company: function(){ return DASH.company; },
+  /* le buste del mese aperto sono state lette? finché no, il costo del
+     personale è un forfait dedotto dalle ore */
+  busteLette: busteLette,
+  manoDalleOre: manoDalleOre,
+  scordaMano: function(){ manoCache = {}; },
   currentLabel: function(){ var e=$('#period'); return e ? e.value : ''; },
   curMonthObj: curMonthObj,
   unassigned: function(){ return unassigned; },
@@ -19838,6 +19921,8 @@ function salva(){
   tSave = setTimeout(scarica, 300);
   segnala("save");
   if (window.FF && FF.segnaCambio) FF.segnaCambio();
+  /* le ore sono cambiate: il forfait della manodopera va rifatto */
+  if (window.FFP && FFP.scordaMano) FFP.scordaMano();
 }
 function scarica(){
   clearTimeout(tSave); tSave = null;
