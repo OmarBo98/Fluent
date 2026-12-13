@@ -1542,13 +1542,25 @@ function inArchivio(kind,f,months){
   FluentArchivio.registra({ box:PREV_BOX[kind]||kind, file:f, da:'previsionale',
     mesi:Object.keys(months||{}).map(i=>YEAR+'-'+String(+i+1).padStart(2,'0')) });
 }
-/* quello che hanno caricato le altre app, senza doverlo ricaricare */
+/* Quello che hanno caricato le altre app, senza doverlo ricaricare.
+
+   Un file entra da solo soltanto se porta scritta l'azienda e l'azienda
+   è quella aperta: le fatture di NSA nel consuntivo di Sanitech sarebbero
+   un danno silenzioso, e un file che non dice di chi è non si indovina.
+   Gli altri restano nell'archivio e arrivano quando apri la loro azienda. */
+const PREV_AZ={sanitech:['sanitech','sanitech srl'], nsa:['nsa','nuove soluzioni ambientali','nuove soluzioni ambientali srl']};
+function mioFile(box){
+  const pezzi=String(box).split('|');
+  if(pezzi.length<2) return false;
+  const chi=pezzi[1].toLowerCase().trim();
+  return (PREV_AZ[state.co]||[]).indexOf(chi)>=0;
+}
 function ritiraDaArchivio(){
   if(!window.FluentArchivio) return Promise.resolve(0);
   const coppie=Object.keys(PREV_BOX).map(k=>[k,PREV_BOX[k]]);
   return coppie.reduce((p,[kind,box])=>p.then(n=>
     FluentArchivio.nuovi('previsionale',[box]).then(nuovi=>
-      nuovi.reduce((q,r)=>q.then(()=>FluentArchivio.prendi(r.id).then(x=>{
+      nuovi.filter(r=>mioFile(r.box)).reduce((q,r)=>q.then(()=>FluentArchivio.prendi(r.id).then(x=>{
         if(!x) return;
         handleFiles(kind,[x.file]);
         FluentArchivio.applicato('previsionale',r.id); n++;
@@ -2011,7 +2023,10 @@ document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.cl
 window.addEventListener('resize',()=>{if(state.view==='aggiornamento')return;clearTimeout(window._rz);window._rz=setTimeout(render,180);});
 render();
 /* quello che hanno caricato le altre app entra anche qui, da solo */
-setTimeout(()=>{ try{ ritiraDaArchivio().then(n=>{ if(n) render(); }); }catch(e){} }, 900);
+const guardaArchivio=()=>{ try{ ritiraDaArchivio().then(n=>{ if(n) render(); }); }catch(e){} };
+setTimeout(guardaArchivio, 900);
+/* cambiando azienda arrivano i file di quell'azienda */
+document.addEventListener('click',e=>{ if(e.target.closest('[data-co]')) setTimeout(guardaArchivio,400); });
 </script>
 </body>
 </html>
