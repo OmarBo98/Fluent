@@ -2913,7 +2913,14 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 .bpz .bp-fer td.fer .bp-fr{color:var(--s-mut2);font-size:9px;margin-top:1px}
 .bpz .bp-fer td.fer .bp-fr.att{color:var(--s-amb)}
 .bpz .bp-fer td.fer .bp-fr.ko{color:var(--s-red);font-weight:600}
-.bpz .bp-fer input.bp-tcel{width:46px;max-width:46px}
+.bpz .bp-fer input.bp-tcel{width:44px;max-width:44px;text-align:center}
+/* la casella delle ferie del mese: scritta a mano è nera su verde, lasciata
+   in bianco mostra in grigio quello che dice Byron */
+.bp-fer td.fer{padding:3px 2px}
+.bp-fer input.bp-fe::placeholder{color:var(--s-mut2);opacity:1}
+.bp-fer td.fer.ha input.bp-fe{background:var(--s-em-50);border-color:var(--s-em-100);
+  font-weight:600;color:var(--s-em-d)}
+.bp-fer td.fer.ko input.bp-fe{background:#FEF3F2;border-color:#FDA29B;color:#B42318}
 .bpz .bp-fer td.dif{font-weight:700;color:var(--s-em-d)}
 .bpz .bp-fer td.dif.neg{color:var(--s-red)}
 
@@ -22367,7 +22374,10 @@ function renderFerie(host){
       casella e vale solo per lui. I giorni presi sono quelli comunicati dal tecnico in
       <b>Presenze e ore</b>; dove non ha comunicato niente li leggo dalla griglia di Byron, dai
       giustificativi col codice <b>F</b>. Sotto ogni mese in cui ha preso ferie c'è quanti gliene
-      restavano da lì in poi.</p>
+      restavano da lì in poi.<br><b>Le caselle dei mesi si scrivono</b>: quello che correggi qui
+      finisce nello stesso posto in cui lo scriveresti in «Presenze e ore» di quel mese — è lo
+      stesso dato, non una copia, quindi le due pagine non possono più dire cose diverse. Una
+      casella svuotata torna al numero di Byron, che resta scritto in grigio.</p>
     <div class="bp-tw"><table class="bp-t bp-fer fitta"><thead><tr>
       <th>Dipendente</th><th class="n">Monte</th>${MESI.map(m =>
         `<th class="n">${m.slice(0, 3)}</th>`).join("")}
@@ -22385,12 +22395,23 @@ function renderFerie(host){
           title="${r.sua ? "Monte suo: " + gg1(r.monte) + " giorni. Svuota per tornare a quello comune."
             : "Segue il monte comune di " + gg1(num(S.tariffe.ferieAnno)) + " giorni. Scrivi per dargliene uno suo."}"></td>`;
       r.mesi.forEach(m => {
-        h += `<td class="n fer${m.gg ? " ha" : ""}${m.gg && m.resta < -0.005 ? " ko" : ""}"${
-          m.fonte ? ` title="${esc(gg1(m.gg) + (m.gg === 1 ? " giorno" : " giorni") + " · " +
-            (m.fonte === "tecnico" ? "comunicati dal tecnico" : "letti dai codici F di Byron") +
-            " · dopo ne restavano " + gg1(Math.max(0, m.resta)))}"` : ""}>${
-          m.gg ? gg1(m.gg) + `<small class="bp-fr${m.resta < -0.005 ? " ko" : (m.resta < 2 ? " att" : "")}">${
-            m.resta < -0.005 ? gg1(-m.resta) + " oltre" : gg1(m.resta)}</small>` : '<span class="mut">·</span>'}</td>`;
+        /* La casella scrive nello stesso posto in cui scrive «Presenze e
+           ore»: il campo «ferie pagate» di quel mese. Correggendo qui si
+           corregge là, perché è lo stesso dato — non una copia.
+           Vuota = nessuna correzione: vale quello che dice Byron. */
+        const tit = m.fonte
+          ? gg1(m.gg) + (m.gg === 1 ? " giorno" : " giorni") + " · " +
+            (m.fonte === "tecnico" ? "scritti a mano o comunicati dal tecnico"
+                                   : "letti dai codici F di Byron") +
+            " · dopo ne restavano " + gg1(Math.max(0, m.resta))
+          : "Nessuna ferie in " + MESI[m.i] + ". Scrivi i giorni: finiscono anche in «Presenze e ore» di quel mese.";
+        h += `<td class="n fer${m.gg ? " ha" : ""}${m.gg && m.resta < -0.005 ? " ko" : ""}">
+          <input class="bp-in num bp-tcel bp-fe" data-bpferm="${m.k}"
+            value="${m.fonte === "tecnico" ? fmtIn(m.gg) : ""}"
+            placeholder="${m.fonte === "byron" ? fmtIn(m.gg) : "·"}"
+            inputmode="decimal" autocomplete="off" title="${esc(tit)}">${
+          m.gg ? `<small class="bp-fr${m.resta < -0.005 ? " ko" : (m.resta < 2 ? " att" : "")}">${
+            m.resta < -0.005 ? gg1(-m.resta) + " oltre" : gg1(m.resta)}</small>` : ""}</td>`;
       });
       h += `<td class="n grp big">${r.presi ? gg1(r.presi) : '<span class="mut">—</span>'}</td>
         <td class="n ${r.resta < -0.005 ? "dif neg" : (r.resta < 2 ? "dif" : "")}"><b>${
@@ -22758,6 +22779,18 @@ function cablaggio(root){
       const d = dip(t.closest("tr").dataset.id);
       if (!d) return;
       if (String(t.value).trim() === "") delete d.ferieAnno; else d.ferieAnno = num(t.value);
+      salva(); ridisegna(); return;
+    }
+    /* i giorni di ferie corretti dalla tabella Ferie: vanno a finire nel
+       campo «ferie pagate» del mese, lo stesso che si scrive in «Presenze
+       e ore». Una casella svuotata toglie la correzione e lascia parlare
+       la griglia di Byron. */
+    if (t.dataset.bpferm){
+      const id = t.closest("tr").dataset.id, k = t.dataset.bpferm;
+      if (!id || !k) return;
+      const rec = tecDi(id, k);
+      if (String(t.value).trim() === "") delete rec.fe; else rec.fe = num(t.value);
+      tecPulisci(id, k);
       salva(); ridisegna(); return;
     }
     if (t.dataset.bpbuo){
