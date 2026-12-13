@@ -11262,7 +11262,17 @@ function vociNuovoMese(){
       ok: materiali > 0,
       st: materiali ? nf(materiali) + " prodotti a listino" : "nomi e prezzi dei prodotti",
       go:(f) => { FF.materialiDaExcel(f[0]); return attendi(900); } }
-  ].map(v => Object.assign(v, { mese, azNome }));
+  ].map(v => Object.assign(v, { mese, azNome }))
+   .sort(ordineNuovoMese);
+}
+
+/* L'ordine in cui Omar carica i file, che è l'ordine in cui li ha sottomano,
+   non quello in cui è comodo scriverli nel codice. Quelli non elencati
+   vengono dopo, nell'ordine in cui sono scritti sopra. */
+const NM_ORDINE = ["nm-emesse", "nm-fattpdf", "nm-ricevute", "nm-int", "nm-cons"];
+function ordineNuovoMese(a, b){
+  const p = x => { const i = NM_ORDINE.indexOf(x.id); return i < 0 ? NM_ORDINE.length : i; };
+  return p(a) - p(b);
 }
 
 const attendi = ms => new Promise(r => setTimeout(r, ms));
