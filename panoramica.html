@@ -21,6 +21,427 @@ window.FF_SOLO = { home:true, arc:true, pan:true, ric:true, cos:true, int:true }
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 /* =========================================================================
+   FLUENT · LA NUVOLA
+   Gli stessi dati su PC e su telefono.
+
+   Fino a ieri ogni app teneva tutto nel browser da cui la aprivi: aprendo
+   il link dal telefono partiva vuota, perché i file erano stati caricati
+   sul computer. Qui i dati dell'app vanno in un file sul Drive di Omar —
+   uno per app — e ogni dispositivo che entra con lo stesso account li
+   ritrova.
+
+   Il patto, scelto da Omar: **il computer scrive, il telefono legge.**
+   Un browser che ha già i dati è «scrivente»; uno che parte vuoto è «in
+   sola lettura» e non può sovrascrivere niente. Si cambia a mano dal
+   riquadro, ma il valore buono è quasi sempre quello che l'app indovina.
+
+   Che cosa viaggia: le chiavi di memoria dell'app (i dati veri) e
+   l'elenco dei file caricati senza i file stessi, che pesano e sul
+   telefono non servono — lì basta vedere che ci sono.
+
+   Permesso chiesto a Google: `drive.file`, cioè i soli file creati da
+   questa app, più l'indirizzo email per riconoscere chi entra. Nessun
+   accesso al resto del Drive.
+   ========================================================================= */
+(function(){
+"use strict";
+if (window.FluentNuvola) return;
+
+const G = {
+  CLIENT: "458486401938-231n70j1690ri69dien3rrbcom7rdt17.apps.googleusercontent.com",
+  SCOPE: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.email",
+  AMMESSI: ["boscomar98@gmail.com", "aleccigiovanni@gmail.com", "bsmedcom@gmail.com"]
+};
+
+let C = null;                      /* la configurazione dell'app */
+const N = { token:null, email:null, fileId:null, ver:null, stato:"spento",
+            nota:"", tc:null, ultimo:null, firma:null, timer:null, poll:null,
+            applico:false, ruolo:null };
+
+const esc = s => String(s == null ? "" : s)
+  .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+
+/* ───────────────────────── memoria locale ───────────────────────── */
+const kConf = () => "fluent_nuvola_" + (C.id || "app");
+function conf(){ try { return JSON.parse(localStorage.getItem(kConf()) || "{}"); } catch(e){ return {}; } }
+function confScrivi(o){
+  try { localStorage.setItem(kConf(), JSON.stringify(Object.assign(conf(), o))); } catch(e){}
+}
+
+/* i dati dell'app, come stanno adesso nel browser */
+function leggiLocale(){
+  const d = {};
+  (C.chiavi || []).forEach(k => { const v = localStorage.getItem(k); if (v != null) d[k] = v; });
+  return d;
+}
+function scriviLocale(d){
+  (C.chiavi || []).forEach(k => {
+    if (d && d[k] != null){ try { localStorage.setItem(k, d[k]); } catch(e){} }
+  });
+}
+/* c'è qualcosa dentro, o è un browser appena arrivato? */
+function haDati(){
+  return (C.chiavi || []).some(k => {
+    const v = localStorage.getItem(k);
+    return v && v.length > 80;      /* una chiave appena creata è quasi vuota */
+  });
+}
+/* una firma povera ma economica: lunghezze più qualche carattere preso
+   qua e là. Serve solo a capire se qualcosa è cambiato, non a garantire
+   che sia diverso. Rifare JSON di qualche mega ogni pochi secondi no. */
+function firma(){
+  return (C.chiavi || []).map(k => {
+    const v = localStorage.getItem(k) || "";
+    let h = v.length + ":";
+    for (let i = 0; i < v.length; i += 4093) h += v.charCodeAt(i).toString(36);
+    return h;
+  }).join("|");
+}
+
+/* ───────────────── l'elenco dei file, senza i file ───────────────── */
+function elencoFile(){
+  if (!window.FluentArchivio) return Promise.resolve([]);
+  return FluentArchivio.elenco().then(v => v.map(r => ({
+    id:r.id, box:r.box, nome:r.nome, peso:r.peso, tipo:r.tipo,
+    quando:r.quando, da:r.da, mesi:r.mesi
+  }))).catch(() => []);
+}
+function metti(elenco){
+  if (!window.FluentArchivio || !elenco || !elenco.length) return Promise.resolve();
+  /* sul telefono il file vero non serve: serve sapere che c'è, in quale
+     riquadro e che mesi copre, così la griglia dei mesi si riempie */
+  return FluentArchivio.elenco().then(gia => {
+    const ho = {}; gia.forEach(r => ho[r.id] = 1);
+    return elenco.filter(r => !ho[r.id]).reduce((p, r) => p.then(() =>
+      FluentArchivio.registraSegno ? FluentArchivio.registraSegno(r) : null
+    ), Promise.resolve());
+  }).catch(() => {});
+}
+
+/* ───────────────────────── Google ───────────────────────── */
+function script(src){
+  return new Promise((ok, no) => {
+    if (document.querySelector('script[data-nuvola="' + src + '"]')) return ok();
+    const s = document.createElement("script");
+    s.src = src; s.async = true; s.defer = true;
+    s.setAttribute("data-nuvola", src);
+    s.onload = () => ok();
+    s.onerror = () => no(new Error("non riesco a caricare la libreria di Google"));
+    document.head.appendChild(s);
+  });
+}
+function pronto(){
+  return script("https://accounts.google.com/gsi/client").then(() => {
+    if (!window.google || !google.accounts || !google.accounts.oauth2)
+      throw new Error("la libreria di accesso Google non si è caricata");
+  });
+}
+function stato(st, nota){
+  N.stato = st; N.nota = nota || "";
+  disegna();
+}
+function client(){
+  if (!N.tc){
+    N.tc = google.accounts.oauth2.initTokenClient({
+      client_id: G.CLIENT, scope: G.SCOPE,
+      callback: r => {
+        if (r.error){ stato("errore", r.error); return; }
+        N.token = r.access_token;
+        chiEntra();
+      }
+    });
+  }
+  return N.tc;
+}
+function chiedi(silenzioso){
+  const c = client();
+  stato("entro");
+  try { c.requestAccessToken(silenzioso ? { prompt:"none" } : {}); }
+  catch(e){ stato("errore", e.message); }
+}
+function api(url, o){
+  o = o || {};
+  o.headers = Object.assign({ Authorization:"Bearer " + N.token }, o.headers || {});
+  return fetch(url, o).then(r => {
+    if (r.status === 401){ N.token = null; const e = new Error("sessione scaduta"); e.auth = 1; throw e; }
+    if (r.status === 404){ const e = new Error("file non trovato"); e.nofile = 1; throw e; }
+    if (!r.ok) return r.text().then(t => { throw new Error("Google: " + r.status + " " + t.slice(0, 120)); });
+    return r;
+  });
+}
+function chiEntra(){
+  return api("https://www.googleapis.com/oauth2/v3/userinfo")
+    .then(r => r.json())
+    .then(u => {
+      N.email = (u && u.email || "").toLowerCase();
+      if (G.AMMESSI.length && G.AMMESSI.indexOf(N.email) < 0){
+        N.token = null;
+        stato("nega", "Questo indirizzo non è fra quelli autorizzati.");
+        return;
+      }
+      confScrivi({ email:N.email, entrato:1 });
+      decidiRuolo();
+      return apriFile();
+    })
+    .catch(e => stato("errore", e.message));
+}
+function esci(){
+  N.token = null; N.email = null;
+  confScrivi({ entrato:0 });
+  if (N.poll) clearInterval(N.poll);
+  stato("spento");
+}
+
+/* ─────────────────── il file su Drive ─────────────────── */
+function meta(id){
+  return api("https://www.googleapis.com/drive/v3/files/" + id +
+             "?fields=id,name,version,modifiedTime,lastModifyingUser(displayName)")
+    .then(r => r.json());
+}
+function creaFile(){
+  const corpo = JSON.stringify({ app:C.nome, v:1, ts:new Date().toISOString(),
+    da:N.email, dati:leggiLocale(), file:[] });
+  const bd = "fn" + Math.random().toString(16).slice(2);
+  const m = { name:C.file, mimeType:"application/json" };
+  const multi = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(m) +
+    "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + corpo + "\r\n--" + bd + "--";
+  return api("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,version",
+    { method:"POST", headers:{ "Content-Type":"multipart/related; boundary=" + bd }, body:multi })
+    .then(r => r.json())
+    .then(j => { N.fileId = j.id; N.ver = j.version; confScrivi({ fileId:j.id }); return j; });
+}
+function trovaFile(){
+  const q = "name='" + C.file.replace(/'/g, "\\'") + "' and trashed=false";
+  return api("https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent(q) +
+             "&spaces=drive&fields=files(id,version)&pageSize=1")
+    .then(r => r.json())
+    .then(j => (j.files && j.files[0]) || null);
+}
+function apriFile(){
+  const c = conf();
+  const cerca = c.fileId
+    ? meta(c.fileId).then(m => ({ id:m.id, version:m.version })).catch(e => { if (e.nofile) return null; throw e; })
+    : trovaFile();
+  return cerca.then(f => {
+    if (f){
+      N.fileId = f.id; N.ver = f.version; confScrivi({ fileId:f.id });
+      /* Il dispositivo che scrive non si fa mai sovrascrivere all'apertura:
+         i dati buoni sono i suoi, e li manda su. Chi legge fa il contrario.
+         Il bottone «Rileggi adesso» resta lì per quando serve davvero. */
+      if (N.ruolo === "scrive" && haDati()){
+        N.firma = firma();
+        return scrivi().then(avvia);
+      }
+      return tira(false);
+    }
+    /* non c'è ancora: lo crea solo chi ha i dati, se no il primo telefono
+       che entra pianterebbe su Drive un file vuoto */
+    if (N.ruolo === "scrive" && haDati())
+      return creaFile().then(() => { stato("pronto", "Creato il file su Drive"); avvia(); });
+    stato("vuoto", "Su Drive non c'è ancora niente per questa app: aprila dal computer dove ci sono i dati.");
+  }).catch(e => stato("errore", e.message));
+}
+
+/* ─────────────────── tira e spingi ─────────────────── */
+function tira(forzato){
+  if (!N.token || !N.fileId) return Promise.resolve();
+  stato("tiro");
+  return api("https://www.googleapis.com/drive/v3/files/" + N.fileId + "?alt=media")
+    .then(r => r.json())
+    .then(j => {
+      const d = (j && j.dati) || null;
+      if (!d) throw new Error("il file su Drive non contiene dati di " + C.nome);
+      if (N.ruolo === "scrive" && haDati() && !forzato) return null;
+      /* La ricarica della pagina serve solo se è cambiato qualcosa davvero:
+         se no, ogni lettura ne farebbe partire un'altra, all'infinito. */
+      const prima = firma();
+      N.applico = true;
+      scriviLocale(d);
+      N.applico = false;
+      const cambiato = firma() !== prima;
+      return metti(j.file || []).then(() => cambiato);
+    })
+    .then(cambiato => meta(N.fileId).then(m => ({ cambiato, m })))
+    .then(({ cambiato, m }) => {
+      N.ver = m.version; N.ultimo = new Date();
+      N.firma = firma();
+      stato("pronto", "Letto da Drive" +
+        (m.lastModifyingUser ? " · ultimo salvataggio di " + m.lastModifyingUser.displayName : ""));
+      avvia();
+      if (cambiato && C.dopoAver) { try { C.dopoAver(); } catch(e){} }
+    })
+    .catch(e => {
+      if (e.auth) return chiedi(true);
+      stato("errore", e.message);
+    });
+}
+function scrivi(){
+  return elencoFile().then(file => {
+    const corpo = JSON.stringify({ app:C.nome, v:1, ts:new Date().toISOString(),
+      da:N.email, dati:leggiLocale(), file });
+    const bd = "fn" + Math.random().toString(16).slice(2);
+    const m = { name:C.file, mimeType:"application/json" };
+    const multi = "--" + bd + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" + JSON.stringify(m) +
+      "\r\n--" + bd + "\r\nContent-Type: application/json\r\n\r\n" + corpo + "\r\n--" + bd + "--";
+    return api("https://www.googleapis.com/upload/drive/v3/files/" + N.fileId +
+      "?uploadType=multipart&fields=id,version,modifiedTime",
+      { method:"PATCH", headers:{ "Content-Type":"multipart/related; boundary=" + bd }, body:multi })
+      .then(r => r.json())
+      .then(j => {
+        N.ver = j.version; N.ultimo = new Date(); N.firma = firma();
+        stato("pronto", "Salvato su Drive");
+      });
+  }).catch(e => {
+    if (e.auth) return chiedi(true);
+    stato("errore", e.message);
+  });
+}
+function spingi(){
+  if (!N.token || !N.fileId || N.applico || N.ruolo !== "scrive") return Promise.resolve();
+  stato("salvo");
+  return scrivi();
+}
+
+/* ─────────────── chi scrive e chi legge ─────────────── */
+function decidiRuolo(){
+  const c = conf();
+  if (c.ruolo === "scrive" || c.ruolo === "legge"){ N.ruolo = c.ruolo; return; }
+  /* la prima volta lo decide quello che c'è: un browser pieno è il
+     computer da cui Omar lavora, uno vuoto è il telefono */
+  N.ruolo = haDati() ? "scrive" : "legge";
+  confScrivi({ ruolo:N.ruolo });
+}
+function setRuolo(r){
+  N.ruolo = (r === "scrive") ? "scrive" : "legge";
+  confScrivi({ ruolo:N.ruolo });
+  disegna();
+  if (N.ruolo === "scrive" && N.token && N.fileId) spingi();
+}
+
+/* il giro: chi scrive controlla se è cambiato qualcosa, chi legge
+   controlla se il file su Drive è più nuovo */
+let giri = 0;
+function avvia(){
+  if (N.poll) clearInterval(N.poll);
+  giri = 0;
+  N.poll = setInterval(() => {
+    if (!N.token || !N.fileId) return;
+    if (N.ruolo === "scrive"){
+      const f = firma();
+      if (f !== N.firma){
+        N.firma = f;
+        clearTimeout(N.timer);
+        N.timer = setTimeout(() => spingi(), 2500);   /* dopo che ha finito di scrivere */
+      }
+    } else {
+      /* chi legge controlla più di rado: ogni giro è una chiamata a Drive */
+      if (++giri % 3) return;
+      meta(N.fileId).then(m => { if (String(m.version) !== String(N.ver)) tira(false); })
+        .catch(() => {});
+    }
+  }, 8000);
+}
+
+/* ─────────────────────── il riquadro ─────────────────────── */
+function stile(){
+  if (document.getElementById("fn-css")) return;
+  const s = document.createElement("style");
+  s.id = "fn-css";
+  s.textContent = `
+.fn-box{margin-top:14px;border:1px solid #e3e8ec;border-radius:11px;background:#fff;padding:13px 15px;
+  font-family:ui-sans-serif,system-ui,"Segoe UI",Inter,Roboto,sans-serif;color:#0f1720}
+.fn-t{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:6px}
+.fn-t h4{margin:0;font-size:14px;font-weight:650;letter-spacing:-.01em}
+.fn-p{font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;text-transform:uppercase;
+  letter-spacing:.05em}
+.fn-p.ok{background:#e7f4ef;color:#076b50}
+.fn-p.att{background:#fdf3e4;color:#b4690e}
+.fn-p.no{background:#fdeceb;color:#b42318}
+.fn-p.off{background:#f1f4f6;color:#7a8792}
+.fn-d{font-size:12.5px;color:#44525f;line-height:1.5;margin:0 0 10px}
+.fn-r{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fn-b{appearance:none;border:1px solid #cdd6dd;background:#fff;color:#0f1720;font-family:inherit;
+  font-size:13px;padding:7px 13px;border-radius:8px;cursor:pointer;font-weight:550}
+.fn-b:hover{border-color:#0a8a66;color:#076b50}
+.fn-b.si{background:#0a8a66;border-color:#0a8a66;color:#fff}
+.fn-b.si:hover{background:#076b50}
+.fn-ruolo{display:inline-flex;border:1px solid #cdd6dd;border-radius:8px;overflow:hidden}
+.fn-ruolo button{appearance:none;border:0;background:#fff;color:#44525f;font-family:inherit;
+  font-size:12.5px;padding:6px 11px;cursor:pointer}
+.fn-ruolo button.on{background:#0f1720;color:#fff;font-weight:600}
+.fn-n{font-size:11.5px;color:#7a8792;margin-top:7px}`;
+  document.head.appendChild(s);
+}
+const PAST = {
+  spento:["off","non collegato"], entro:["att","entro…"], tiro:["att","leggo…"],
+  salvo:["att","salvo…"], pronto:["ok","in pari"], errore:["no","errore"],
+  nega:["no","non autorizzato"], vuoto:["att","niente su Drive"]
+};
+function disegna(){
+  const box = document.getElementById(C && C.host ? C.host : "fnNuvola");
+  if (!box) return;
+  stile();
+  const [cl, et] = PAST[N.stato] || PAST.spento;
+  const dentro = !!N.token;
+  const quando = N.ultimo ? N.ultimo.toLocaleTimeString("it-IT", {hour:"2-digit", minute:"2-digit"}) : "";
+  box.innerHTML = `<div class="fn-box">
+    <div class="fn-t"><h4>Gli stessi dati sul telefono</h4>
+      <span class="fn-p ${cl}">${et}</span>
+      ${dentro && N.email ? `<span class="fn-n" style="margin:0">${esc(N.email)}</span>` : ""}</div>
+    <p class="fn-d">${dentro
+      ? `I dati di quest'app stanno in un file sul tuo Drive, «${esc(C.file)}». Ogni dispositivo
+         che entra con lo stesso account li ritrova. I file che carichi restano sul computer:
+         sul telefono ne vedi l'elenco e i mesi che coprono, non il file stesso.`
+      : `Quello che carichi resta nel browser da cui lo carichi: per questo dal telefono l'app
+         parte vuota. Entrando con Google i dati vanno in un file sul tuo Drive e li ritrovi
+         su tutti i dispositivi.`}</p>
+    <div class="fn-r">
+      ${dentro
+        ? `<button class="fn-b" data-fn="tira">Rileggi adesso</button>
+           ${N.ruolo === "scrive" ? `<button class="fn-b si" data-fn="spingi">Salva adesso</button>` : ""}
+           <span class="fn-ruolo">
+             <button data-fn="scrive" class="${N.ruolo === "scrive" ? "on" : ""}">Questo dispositivo scrive</button>
+             <button data-fn="legge" class="${N.ruolo === "legge" ? "on" : ""}">Solo lettura</button>
+           </span>
+           <button class="fn-b" data-fn="esci">Esci</button>`
+        : `<button class="fn-b si" data-fn="entra">Entra con Google</button>`}
+    </div>
+    ${N.nota ? `<div class="fn-n">${esc(N.nota)}${quando ? " · " + quando : ""}</div>` : ""}
+  </div>`;
+  box.onclick = e => {
+    const b = e.target.closest("[data-fn]"); if (!b) return;
+    const k = b.dataset.fn;
+    if (k === "entra") pronto().then(() => chiedi(false)).catch(x => stato("errore", x.message));
+    else if (k === "esci") esci();
+    else if (k === "tira") tira(true);
+    else if (k === "spingi") spingi();
+    else if (k === "scrive" || k === "legge") setRuolo(k);
+  };
+}
+
+/* ─────────────────────── l'avvio ─────────────────────── */
+const FluentNuvola = {
+  /* C = { id, nome, file, chiavi:[], host, dopoAver } */
+  init(c){
+    C = c || {};
+    decidiRuolo();
+    disegna();
+    /* se si è già entrati su questo browser, si rientra senza chiedere niente */
+    if (conf().entrato){
+      pronto().then(() => chiedi(true)).catch(() => {});
+    }
+  },
+  mostra(hostId){ if (C) C.host = hostId || C.host; disegna(); },
+  stato(){ return { stato:N.stato, ruolo:N.ruolo, email:N.email, file:N.fileId }; },
+  tira: () => tira(true),   /* a mano: applica anche a chi scrive */
+  spingi,
+  setRuolo
+};
+window.FluentNuvola = FluentNuvola;
+})();
+</script>
+<script>
+/* =========================================================================
    FLUENT · IL BOTTONE CASA
    Da ogni app si torna all'elenco di tutte le app con un clic.
 
@@ -254,6 +675,18 @@ const FluentArchivio = {
       .catch(() => null);
   },
 
+  /* Il segno di un file che sta su un altro dispositivo.
+     Serve alla nuvola: sul telefono i file veri non arrivano (pesano, e lì
+     non servono), ma la griglia dei mesi deve lo stesso sapere che quel
+     documento esiste e quali mesi copre. Un segno senza byte dentro. */
+  registraSegno(r){
+    if (!r || !r.id) return Promise.resolve(null);
+    const rec = { id:r.id, box:r.box, nome:r.nome, peso:r.peso || 0, tipo:r.tipo || "",
+                  quando:r.quando || Date.now(), da:r.da || "", mesi:r.mesi || [],
+                  dati:null, altrove:true };
+    return tx("readwrite", s => s.put(rec)).then(() => r.id).catch(() => null);
+  },
+
   /* tutto quello che c'è, eventualmente solo per certi box */
   elenco(boxes){
     return tx("readonly", s => req(s.getAll()))
@@ -271,7 +704,7 @@ const FluentArchivio = {
 
   prendi(id){
     return tx("readonly", s => req(s.get(id)))
-      .then(r => r ? { rec:r, file:new File([r.dati], r.nome, {type:r.tipo}) } : null)
+      .then(r => (r && r.dati) ? { rec:r, file:new File([r.dati], r.nome, {type:r.tipo}) } : null)
       .catch(() => null);
   },
 
@@ -909,6 +1342,22 @@ const FluentUp = {
 window.FluentUp = FluentUp;
 /* scorciatoia per le app: avvolge una funzione di caricamento */
 window.conAnteprima = (fn, opz) => FluentUp.avvolgi(fn, opz);
+
+/* ─── gli stessi dati sul telefono ───
+   Le tre chiavi dove quest'app tiene tutto: Produzione, Interventi ed
+   Economia, e le paghe. Vanno in un file sul Drive di Omar, così dal
+   telefono non si apre più un'app vuota. Ricaricare la pagina dopo aver
+   letto da Drive è il modo più onesto di applicare uno stato intero:
+   le tabelle aperte si rifanno da capo invece di restare a metà. */
+if (window.FluentNuvola) FluentNuvola.init({
+  id: (window.FF_SOLO && FF_SOLO.bp && !FF_SOLO.ric) ? "buste" : "panoramica",
+  nome: window.FF_NOME || "FluentFinance",
+  file: ((window.FF_SOLO && FF_SOLO.bp && !FF_SOLO.ric)
+          ? "Fluent — buste paga" : "Fluent — panoramica") + ".json",
+  chiavi: ["fluentfinance_dash_v1", "fluentfinance_analisi_interventi_v3", "fluentfinance_paghe_v1"],
+  host: "fnNuvola",
+  dopoAver: () => location.reload()
+});
 
 /* ─── il nome di ogni riquadro, uguale in tutte le app ───
    Serve all'archivio comune: due riquadri con lo stesso nome si passano
@@ -4400,7 +4849,8 @@ FF.MODULES = [
         { scope:"mI", card:true, title:"Interventi ed Economia", src:"IndexedDB",
           desc:"File degli interventi, listino, abbinamenti dei clienti, costi per dipendente e costi accessori.",
           sel:["#ffiBackup"] }
-      ]}
+      ],
+      shellBottom:["fnNuvola"], shellRender:["nuvola"] }
   ]},
 
 
@@ -4859,6 +5309,7 @@ const RENDER = {
   bustedett: () => FF.renderBuste && FF.renderBuste(),
   busteuff: () => FF.renderBusteUff && FF.renderBusteUff(),
   nuovomese: () => FF.renderNuovoMese && FF.renderNuovoMese(),
+  nuvola:   () => window.FluentNuvola && FluentNuvola.mostra("fnNuvola"),
   paghe: () => FF.renderPaghe && FF.renderPaghe(),
   gruppo: () => FF.renderGruppo && FF.renderGruppo(),
   confpres: () => FF.renderConfronto && FF.renderConfronto(),
