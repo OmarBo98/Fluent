@@ -4505,9 +4505,6 @@ FF.MODULES = [
     { id:"int-config", label:"Impostazioni di calcolo", of:"Interventi · 03",
       d:"Ore giornaliere, soglia di anomalia e azienda pagante per ogni dipendente.",
       move:["mI:#config"] },
-    { id:"int-param", label:"Parametri di calcolo", of:"Interventi · 04",
-      d:"Mese di riferimento, visite, aliquota IVA e i costi fissi medi usati in modalità previsti.",
-      move:["mP:#ffpParams"], period:"prod" },
     { noEmpty:true, senzaPeriodo:true, id:"lav-nonserviti", label:"Non serviti il mese scorso", of:"Interventi · 05",
     d:"I clienti da cui non siamo tornati nel mese appena chiuso, pur dovendolo fare. Accanto a ognuno lo spazio per scrivere perché è saltato.",
     hosts:["ffLavNonServiti"], shellRender:["lavnons"] },
@@ -4527,7 +4524,7 @@ FF.MODULES = [
 /* i vecchi indirizzi continuano a funzionare */
 FF.ALIAS = {
   "p-cruscotto":"pan-quadro", "p-costi":"cr-costi", "p-bep":"pro-gen",
-  "p-doc":"car-az", "p-param":"int-param",
+  "p-doc":"car-az", "p-param":"pro-gen",   /* i parametri non esistono più: si va al cruscotto */
   "i-risultati":"int-risultati", "i-anomalie":"int-anomalie", "i-config":"int-config",
   "e-listino":"cr-ricon", "e-cerca":"cr-ricon", "e-ricon":"cr-ricon",
   "lis-servizi":"cr-ricon", "lis-cerca":"cr-ricon", "cos-imposte":"car-az",
@@ -4923,6 +4920,7 @@ function go(id, push){
   /* le sezioni delle due app si ridisegnano quando apri la loro pagina */
   if (window.FFI && FFI.rinfrescaArea) FFI.rinfrescaArea(id);
   if (area.id === "pro-gen") FF._mesiCache = null;   // dati aggiornati a ogni visita
+  if (FF.visiteAuto) FF.visiteAuto();   /* le visite del mese vengono dal foglio */
   if (area.shellTop) renderShared();
   disegna(area);
   checkEmpty(area);
@@ -5352,6 +5350,28 @@ FF.applicaVisite = function(n){
   renderShared();
 };
 
+/* ─── le visite del mese arrivano dal foglio interventi ───
+   Prima erano un numero da scrivere a mano nei «Parametri di calcolo», con
+   un riquadro che proponeva quello giusto e un bottone per accettarlo: una
+   cosa da ricordarsi tutti i mesi, e che se dimenticata lasciava il
+   pareggio e il prezzo medio per visita fermi al mese prima.
+
+   Adesso il numero lo dice il foglio: gli interventi caricati per quel mese
+   e a carico di quell'azienda. Se il foglio non c'è, resta l'ultimo valore
+   conosciuto — meglio di uno zero che farebbe sparire i conti.
+
+   La casella esiste ancora nel deposito, nascosta: è lì che Produzione
+   legge e scrive il valore, quindi si continua a usare quella. */
+FF.visiteAuto = function(){
+  if (!window.FFP || !window.FFI) return 0;
+  const v = FF.visiteDaInterventi();
+  if (!v) return 0;
+  const n = v.azienda || v.tot;
+  if (!n || n === v.attuale) return v.attuale;
+  FF.applicaVisite(n);
+  return n;
+};
+
 function renderShared(){
   const box = $$("#ffShared");
   if (!box) return;
@@ -5379,23 +5399,21 @@ function renderShared(){
       I.listino().length ? I.listino().length + " voci · vale per tutti i mesi" : "<i>manca</i>");
   }
 
+  /* prima di mostrare i numeri, il mese prende le sue visite dal foglio */
+  if (FF.visiteAuto) FF.visiteAuto();
   const v = FF.visiteDaInterventi();
   let bridge = "";
   if (v){
     const suggerito = v.azienda || v.tot;
-    const diverso = suggerito !== v.attuale;
-    bridge = `<div class="ff-bridge${diverso ? " act" : ""}">
+    bridge = `<div class="ff-bridge">
       <div class="bt">Visite del mese da Interventi</div>
       <p>Gli interventi caricati per <b>${v.mese}</b> sono <b>${v.tot}</b>, di cui
       <b>${v.azienda}</b> a carico di ${P.companyLabel(P.company())}` +
       (v.senzaAzienda ? ` · ${v.senzaAzienda} da dipendenti senza azienda assegnata` : "") + `.
-      ` + (v.attuale
-        ? `Il punto di pareggio di Produzione usa <b>${v.attuale}</b> visite.`
-        : `Il punto di pareggio di Produzione <b>non ha ancora</b> un numero di visite.`) + `</p>` +
-      (diverso
-        ? `<button class="ff-bridge-b" data-visite="${suggerito}">Usa ${suggerito} visite nel calcolo del pareggio</button>`
-        : `<span class="ff-bridge-ok">Il valore usato coincide già con gli interventi caricati.</span>`) +
-      `</div>`;
+      Il punto di pareggio, il prezzo medio per visita e il margine di
+      contribuzione usano <b>${suggerito}</b> visite, prese da qui.</p>
+      <span class="ff-bridge-ok">Il numero arriva dal foglio interventi: non c&#39;è niente da scrivere a mano.</span>
+      </div>`;
   }
 
   box.innerHTML = `<div class="ff-group">
