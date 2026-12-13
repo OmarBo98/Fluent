@@ -3262,6 +3262,14 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 
 /* colonne affiancate dove servono */
 .ff-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+/* storico delle paghe: da dove viene la cifra */
+.bpz td.sto.banca{background:var(--s-em-50)}
+.bpz td.sto.disc{background:var(--s-amb-50)}
+.bpz .sto-ba{display:block;font-style:normal;font-size:9.5px;line-height:1.3;margin-top:2px;
+  color:var(--s-em);font-family:var(--s-mono)}
+.bpz button.sto-ba.usa{appearance:none;border:1px solid var(--s-amb);background:#fff;
+  color:var(--s-amb-d,#B4690E);border-radius:6px;padding:1px 5px;cursor:pointer;width:100%}
+.bpz button.sto-ba.usa:hover{background:var(--s-amb-50)}
 .ff-nm-dx{display:flex;flex-direction:column;gap:6px;align-items:stretch}
 .ff-nm-ri{appearance:none;border:1px solid var(--s-line);background:#fff;color:var(--s-ink2);
   font-family:inherit;font-size:11.5px;padding:5px 10px;border-radius:8px;cursor:pointer;
@@ -21923,6 +21931,72 @@ function bonCoperto(k, az){
   return f.some(x => { const [d, u] = bonTratta(x); return d <= da && u >= a; });
 }
 
+/* ═══ dalla banca allo storico delle paghe ═══
+   L'estratto conto dice quanto è uscito davvero, per persona e per mese:
+   è il dato buono per riempire le caselle vuote dello storico, che fino a
+   ieri si scrivevano a memoria.
+
+   Come per le buste e per INPS/INAIL, la regola è la stessa: l'app scrive
+   solo dove non c'è niente, oppure dove c'era ancora il numero che aveva
+   messo lei. Una cifra scritta a mano vince sempre e non viene toccata —
+   e se la si cancella, il bonifico torna a riempirla.
+
+   `storicoDaBanca[mese|chiave]` ricorda l'ultimo valore messo in
+   automatico: è l'unico modo per distinguere «questo l'ho scritto io
+   l'altra volta» da «questo l'ha scritto Omar». */
+function versatoDi(k, ch){
+  const suoi = bonSuoi(ch).filter(m => bonMeseDi(m.data) === k);
+  if (!suoi.length) return null;
+  return r2(suoi.reduce((t, m) => t + Math.abs(m.importo), 0));
+}
+function sincronizzaStorico(forza, soloCh){
+  const reg = S.storicoDaBanca || (S.storicoDaBanca = {});
+  const nomi = stoNomi();
+  let scritti = 0, creati = 0;
+  stoMesi().forEach(k => {
+    nomi.forEach(x => {
+      if (soloCh && x.ch !== soloCh) return;
+      if (!bonCoperto(k, x.az)) return;      /* niente estratto conto: niente da dire */
+      const versato = versatoDi(k, x.ch);
+      if (versato == null || !versato) return;
+      let v = stoVoce(k, x.ch);
+      if (!v){
+        /* la persona c'è nello storico ma quel mese manca del tutto:
+           il bonifico dice che è stata pagata, quindi la riga si crea */
+        if (reg[k + "|" + x.ch] === "no") return;
+        v = { nome:x.nome, az:x.az, eur:null, pagato:false, nota:"" };
+        (S.storico[k] || (S.storico[k] = [])).push(v);
+        creati++;
+      }
+      const key = k + "|" + x.ch;
+      if (reg[key] === "no" && !forza) return;   /* svuotata a mano: si lascia stare */
+      const scritto = v.eur == null ? null : num(v.eur);
+      const mio = reg[key];
+      const posso = forza || scritto == null ||
+                    (mio != null && mio !== "no" && Math.abs(scritto - num(mio)) < 0.005);
+      if (!posso) return;
+      if (scritto !== versato){ v.eur = versato; scritti++; }
+      if (!v.pagato) v.pagato = true;        /* il bonifico è la prova che è uscita */
+      reg[key] = versato;
+    });
+  });
+  if (scritti || creati) salva();
+  return { scritti, creati };
+}
+/* quello che la banca dice per ogni casella, calcolato una volta sola:
+   serve a mostrarlo accanto a una cifra scritta a mano che non torna */
+function bancaMappa(){
+  const out = {};
+  if (!bon().mov.length) return out;
+  const nomi = stoNomi();
+  stoMesi().forEach(k => nomi.forEach(x => {
+    if (!bonCoperto(k, x.az)) return;
+    const v = versatoDi(k, x.ch);
+    if (v != null && v) out[k + "|" + x.ch] = v;
+  }));
+  return out;
+}
+
 /* ── il confronto ─────────────────────────────────────────────────── */
 function bonConfronto(){
   const mm = stoMesi(), az = azSel();
@@ -21990,7 +22064,10 @@ async function bonLeggi(files){
      perché: la prima versione li buttava via, e un estratto conto che
      non si leggeva faceva esattamente niente, senza una parola. */
   bon().esiti = esiti;
-  return { esiti };
+  /* appena letto l'estratto conto, le caselle vuote dello storico si
+     riempiono da sole: è il motivo per cui lo si carica */
+  const r = sincronizzaStorico();
+  return { esiti, storico:r };
 }
 function bonScorda(nome){
   const b = bon();
@@ -22136,6 +22213,11 @@ function cablaBon(host){
 }
 
 function renderStorico(host){
+  /* quello che dice la banca entra prima del disegno: le caselle vuote si
+     riempiono, quelle scritte a mano restano come sono */
+  const daBanca = sincronizzaStorico();
+  const BANCA = bancaMappa();
+  const REG = S.storicoDaBanca || {};
   const M = stoMancanze(), mm = M.mm, nomi = M.nomi;
   if (!mm.length){
     host.innerHTML = `<div class="bpz"><div class="bp-card"><div class="bp-h"><h3>Storico delle paghe</h3></div>
@@ -22242,13 +22324,30 @@ function renderStorico(host){
            non manca niente */
         const dentro = suoi.length && k >= da && k <= a;
         const manca = dentro && (!v || v.eur == null);
-        h += `<td class="n sto${manca ? " manca" : ""}${v && v.pagato ? " pag" : ""}"${
-          v && v.nota ? ` title="${esc(v.nota)}"` : ""}>
+        const key = k + "|" + x.ch;
+        const banca = BANCA[key];
+        const scritto = v && v.eur != null ? num(v.eur) : null;
+        const miaAuto = REG[key] != null && scritto != null &&
+                        Math.abs(scritto - num(REG[key])) < 0.005;
+        /* una cifra scritta a mano che non coincide col bonifico: non la
+           tocco, ma non posso nemmeno far finta di niente */
+        const discorda = banca != null && scritto != null && !miaAuto &&
+                         Math.abs(scritto - banca) >= 0.005;
+        const tit = [v && v.nota ? v.nota : "",
+          miaAuto ? "Importo del bonifico, letto dall'estratto conto" : "",
+          discorda ? "In banca risultano " + eur(banca) + ": scrivi questa cifra per usarla" : ""
+        ].filter(Boolean).join(" · ");
+        h += `<td class="n sto${manca ? " manca" : ""}${v && v.pagato ? " pag" : ""}${
+          miaAuto ? " banca" : ""}${discorda ? " disc" : ""}"${
+          tit ? ` title="${esc(tit)}"` : ""}>
           <input class="bp-in num bp-tcel" data-sto="eur" data-k="${k}"
             value="${v && v.eur != null ? fmtIn(num(v.eur)) : ""}" placeholder="—"
             inputmode="decimal" autocomplete="off">
           <button class="bp-ck sto-ck" data-sto="pag" data-k="${k}"
-            title="${v && v.pagato ? "Pagata" : "Non ancora pagata"}">${v && v.pagato ? "✓" : ""}</button></td>`;
+            title="${v && v.pagato ? "Pagata" : "Non ancora pagata"}">${v && v.pagato ? "✓" : ""}</button>${
+          miaAuto ? '<i class="sto-ba" title="dall&#39;estratto conto">banca</i>' : ""}${
+          discorda ? `<button class="sto-ba usa" data-sto="banca" data-k="${k}" data-v="${banca}"
+            title="In banca risultano ${esc(eur(banca))}">${esc(eur(banca))}</button>` : ""}</td>`;
       });
       h += `<td class="n grp big"${x.tot !== totAnno(x) ? ` title="${esc("In tutto l'archivio: " + eur(x.tot))}"` : ""}>${eur(totAnno(x))}</td></tr>`;
     });
@@ -22616,6 +22715,16 @@ function cablaggio(root){
     if (ba){ S.buoniAnno = ba.dataset.buonianno; salva(); ridisegna(); return; }
     const sa = e.target.closest("[data-sto-anno]");
     if (sa){ S.stoAnno = sa.dataset.stoAnno; salva(); ridisegna(); return; }
+    const sb = e.target.closest('[data-sto="banca"]');
+    if (sb){
+      const ch = sb.closest("tr").dataset.sch, k = sb.dataset.k, val = num(sb.dataset.v);
+      const lista = S.storico[k] || (S.storico[k] = []);
+      let v = stoVoce(k, ch);
+      if (!v){ v = { nome:ch.slice(2), az:ch.slice(0, 1), eur:null, pagato:false, nota:"" }; lista.push(v); }
+      v.eur = val; v.pagato = true;
+      (S.storicoDaBanca || (S.storicoDaBanca = {}))[k + "|" + ch] = val;
+      salva(); ridisegna(); return;
+    }
     const sp = e.target.closest('[data-sto="pag"]');
     if (sp){
       const ch = sp.closest("tr").dataset.sch, k = sp.dataset.k;
@@ -22917,8 +23026,13 @@ function cablaggio(root){
       const k = t.dataset.k, lista = S.storico[k] || (S.storico[k] = []);
       let v = stoVoce(k, ch);
       const vuoto = String(t.value).trim() === "";
+      const reg = S.storicoDaBanca || (S.storicoDaBanca = {});
+      /* una casella svuotata a mano resta vuota: è una risposta, non un
+         buco da riempire di nuovo col bonifico al prossimo disegno */
+      if (vuoto){ reg[k + "|" + ch] = "no"; }
+      else delete reg[k + "|" + ch];
       if (vuoto && v){ lista.splice(lista.indexOf(v), 1); salva(); ridisegna(); return; }
-      if (vuoto) return;
+      if (vuoto){ salva(); return; }
       if (!v){ v = { nome:ch.slice(2), az:ch.slice(0, 1), eur:0, pagato:false, nota:"" }; lista.push(v); }
       v.eur = num(t.value);
       salva(); ridisegna(); return;
