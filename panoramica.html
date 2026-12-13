@@ -5686,7 +5686,7 @@ FF.intSummary  = function(){ return riepilogo("int",  intSummaryCalc); };
    che arrivano da una fattura passiva: la loro somma è l'imponibile delle
    fatture passive che prima stava su una riga a parte, e che sembrava un
    costo aggiuntivo mentre era già dentro il totale.                        */
-const COSTI_MANODOPERA = ["manodopera", "inps", "irpef", "tfr", "inail"];
+const COSTI_MANODOPERA = ["manodopera", "inps", "irpef", "tfr", "inail", "bonus"];
 
 /* La parola che accompagna un costo del personale non ancora confermato
    dalla busta paga. Una sola, scritta in un posto solo, così dice la
@@ -6311,7 +6311,7 @@ FF.applicaBuste = function(){
 const DOPPIONI = {
   manodopera:"busta paga", materiali:"materiale consumato", carburante:"carburante",
   inps:"inps ivs", tfr:"tfr", farruggio:"consulente del lavoro", leasing:"leasing furgone",
-  lavaggio:"lavaggio", formazione:"formazione", inail:"inail"
+  lavaggio:"lavaggio", formazione:"formazione", inail:"inail", bonus:"bonus"
 };
 /* Voci che non sono un costo accessorio d'esercizio del mese. */
 const ESCLUSE = { ammort:"ammortamento, non è un costo accessorio",
@@ -8307,7 +8307,7 @@ FF.renderProGen = function(){
                  v:-f.mano,
                  d:(p.manoForfait
                      ? "stimata dalle ore lavorate: le buste del mese non sono ancora caricate"
-                     : "buste paga, retribuzioni, INPS, IRPEF, TFR e INAIL") + quota(f.mano) });
+                     : "buste paga, retribuzioni, bonus, INPS, IRPEF, TFR e INAIL") + quota(f.mano) });
     righe.push({ dic:true, t:"di cui acquisti e servizi", v:-f.acq,
                  d:"l'imponibile delle fatture passive del mese" + quota(f.acq) });
     righe.push({ dic:true, ult:true, t:"di cui costi accessori", v:-f.acc,
@@ -15396,6 +15396,10 @@ const LINES = [
   {key:'rifiuti',    label:'Rifiuti',                        bucket:'var', e44:true,  src:'invoice', match:['ECOTEK']},
   {key:'inps',       label:'INPS (contributi azienda)',     def:0,    bucket:'var', e44:false, src:'fixed'},
   {key:'irpef',      label:'IRPEF (ritenute dipendenti)',    def:0,    bucket:'var', e44:false, src:'fixed'},
+  /* Bonus e premi: quello che si dà in più della busta. Niente IVA, come
+     ogni costo del personale; varia col mese e non ha una media di
+     partenza — lo si scrive quando c'è. */
+  {key:'bonus',      label:'Bonus e premi',                  def:0,    bucket:'var', e44:false, src:'fixed'},
   {key:'imprevisti', label:'Imprevisti',                    def:0,    bucket:'var', e44:true,  src:'fixed'},
   {key:'noleggio_nsa',label:'Noleggio attrezzature NSA',    def:2440, bucket:'fix', e44:true, src:'fixed', co:'Sanitech'},
   {key:'tfr',        label:'TFR',                            def:500,  bucket:'fix', e44:false, src:'fixed', keepEff:true, defByCo:{Sanitech:500,NSA:250}},
@@ -15456,7 +15460,7 @@ function activeLines(){ return LINES.filter(l=>!l.co || l.co===DASH.company); }
    Omar voce per voce, con un clic, e quella che sceglie vale per tutti i
    mesi e si ritrova in «Costi accessori aziendali».                    */
 const DIRETTI_DI_DEFAULT = ['manodopera','materiali','carburante','rifiuti','inps','irpef',
-  'tfr','inail','leasing','pol_furg','yaris','hilux','lavaggio','parcheggi','indumenti',
+  'bonus','tfr','inail','leasing','pol_furg','yaris','hilux','lavaggio','parcheggi','indumenti',
   'noleggio_nsa','manut_mezzi','cibo','noleggi','viaggi'];
 function classiDi(key){
   const l = LINES.find(x=>x.key===key) || {};
@@ -18418,7 +18422,7 @@ function renderCerca(){
 }
 
 /* ── render economia ───────────────────── */
-const VOCI_COSTO=["materiale consumato", "busta paga", "inps ivs", "tfr", "formazione", "consulente del lavoro", "inail", "carburante", "leasing furgone", "assicurazione furgone", "lavaggio", "benefit", "costi accessori variabili del mese", "costi accessori fissi annuali"];
+const VOCI_COSTO=["materiale consumato", "busta paga", "bonus", "inps ivs", "tfr", "formazione", "consulente del lavoro", "inail", "carburante", "leasing furgone", "assicurazione furgone", "lavaggio", "benefit", "costi accessori variabili del mese", "costi accessori fissi annuali"];
 /* Le due voci che arrivano dalla flotta e non si scrivono a mano: il
    furgone è assegnato a una persona, e canone e polizza di quel mezzo
    sono costo di mantenimento di quella persona. Restano due voci
