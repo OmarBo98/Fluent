@@ -3146,6 +3146,10 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 
 /* colonne affiancate dove servono */
 .ff-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+/* il valore che arriva da solo dal gestionale: si vede che non l'hai
+   scritto tu, e sparisce appena scrivi qualcosa nella casella */
+.ff-auto{display:block;font-style:normal;font-size:10.5px;color:var(--s-em);
+  margin-top:2px;white-space:nowrap}
 @media(max-width:980px){.ff-two{grid-template-columns:1fr}}
 
 
@@ -11986,8 +11990,13 @@ function cfInterventi(mesi){
     if (!dentro.has(k)) return;
     const iso = k + "-" + String(r.day).padStart(2, "0");
     const g = out[r.sig] || (out[r.sig] = {});
-    const e = g[iso] || (g[iso] = { min:0, n:0 });
+    const e = g[iso] || (g[iso] = { min:0, n:0, mag:0, fur:0, alt:0 });
     e.min += r.durRaw || 0; e.n++;
+    /* il tempo passato a rimettere a posto magazzino e furgone non è
+       lavoro su un cliente: resta nelle ore, ma contato a parte */
+    if (r.mansione === "magazzino") e.mag += r.durRaw || 0;
+    else if (r.mansione === "furgone") e.fur += r.durRaw || 0;
+    else if (r.mansione) e.alt += r.durRaw || 0;
   });
   return out;
 }
@@ -12054,18 +12063,22 @@ FF.confrontoPresenze = function(W){
 
     const r = { id:d.id, nome:d.nome, az:d.az, sig:d.sig,
                 foglio:0, giust:0, interventi:0, comuni:0, soloFoglio:[], soloInter:[],
-                suGiust:[], min:0, nInt:0 };
+                suGiust:[], min:0, nInt:0, minMag:0, minFur:0, minAltro:0 };
     [...giorni].sort().forEach(g => {
       const st = cfGiorno(pres[g]);
       const iv = gi[g];
       if (st === "lavorato") r.foglio++;
       if (st === "giustificato") r.giust++;
-      if (iv){ r.interventi++; r.min += iv.min; r.nInt += iv.n; }
+      if (iv){ r.interventi++; r.min += iv.min; r.nInt += iv.n;
+               r.minMag += iv.mag || 0; r.minFur += iv.fur || 0; r.minAltro += iv.alt || 0; }
       if (st === "lavorato" && iv) r.comuni++;
       else if (st === "lavorato" && !iv) r.soloFoglio.push(g);
       else if ((st === "" || st === "vuoto") && iv) r.soloInter.push({ g, st });
       else if (st === "giustificato" && iv) r.suGiust.push({ g, cod:(pres[g] || {}).gc || "" });
     });
+    /* «sugli interventi» vuol dire sui clienti: il riordino ha la sua colonna */
+    r.minMans = r.minMag + r.minFur + r.minAltro;
+    r.minCli = Math.max(0, r.min - r.minMans);
     r.scarti = r.soloFoglio.length + r.soloInter.length + r.suGiust.length;
     r.nessunaPresenza = !Object.keys(pres).length;
     righe.push(r);
@@ -12352,8 +12365,12 @@ FF.renderOreRiep = function(){
   /* i minuti sugli interventi, dipendente per dipendente */
   const C = FF.confrontoPresenze(sett ? { mesi:[...new Set(giorni.map(x => x.slice(0, 7)))],
                                           date:new Set(giorni), et:w.et } : null);
-  const minDi = {};
-  if (C && C.righe) C.righe.forEach(r => { minDi[r.id] = r.min || 0; });
+  const minDi = {}, manDi = {};
+  if (C && C.righe) C.righe.forEach(r => {
+    minDi[r.id] = (r.minCli != null ? r.minCli : r.min) || 0;
+    manDi[r.id] = { mag:r.minMag || 0, fur:r.minFur || 0, alt:r.minAltro || 0,
+                    tot:(r.minMag || 0) + (r.minFur || 0) + (r.minAltro || 0) };
+  });
 
   const oh = n => FF.oreHM ? FF.oreHM(n) : (Math.round(n * 100) / 100).toString().replace(".", ",");
   const vis = righe.filter(r => (!az || r.d.az === az) && r.d.ruolo !== "ufficio");
@@ -12370,7 +12387,13 @@ FF.renderOreRiep = function(){
     const pagate = (r.oOrd || 0) + (r.oreExtra || 0);
     const inter  = (minDi[r.id] || 0) / 60;
     const tra    = B.oreVoce(periodo, r.id, "tr");
-    const pul    = B.oreVoce(periodo, r.id, "pm");
+    /* «riordino magazzino» e «riordino furgone» li scrive il gestionale:
+       la casella parte già piena, e se vuoi la correggi a mano */
+    const man    = manDi[r.id] || { mag:0, fur:0, alt:0, tot:0 };
+    const auto   = man.tot / 60;
+    const scritto = B.oreVoce(periodo, r.id, "pm");
+    const pul    = scritto || auto;
+    const daSolo = !scritto && auto > 0;
     const scarto = pagate - inter;
     const altro  = scarto - tra - pul;
     tP += pagate; tI += inter; tT += tra; tM += pul;
@@ -12383,7 +12406,10 @@ FF.renderOreRiep = function(){
       <td class="n">${inter ? oh(inter) : '<span class="mut">—</span>'}</td>
       <td class="n ${scarto < 0 ? "neg" : ""}">${pagate || inter ? oh(scarto) : '<span class="mut">—</span>'}</td>
       <td class="n">${campo("tr", tra)}</td>
-      <td class="n">${campo("pm", pul)}</td>
+      <td class="n">${campo("pm", scritto)}${daSolo ? `<i class="ff-auto" title="${
+        esc([man.mag ? "magazzino " + oh(man.mag / 60) : "", man.fur ? "furgone " + oh(man.fur / 60) : "",
+             man.alt ? "altro riordino " + oh(man.alt / 60) : ""].filter(Boolean).join(" · "))
+        }">dal gestionale: ${oh(auto)}</i>` : ""}</td>
       <td class="n">${(pagate || inter) ? oh(altro) : '<span class="mut">—</span>'}</td>
     </tr>`;
   }).join("");
@@ -12392,10 +12418,13 @@ FF.renderOreRiep = function(){
   box.innerHTML = `<div class="ff-group">
     <div class="ff-group-h">Dove sono finite le ore<span class="src">${esc(etichetta)}</span></div>
     <p class="ff-group-d">Le <b>ore pagate</b> vengono dal foglio presenze, le <b>ore sugli
-      interventi</b> dal gestionale. La differenza è tempo lavorato che il gestionale non
-      traccia: scrivi quanto è andato in tragitti e quanto in pulizia del mezzo e magazzino,
-      e quello che resta lo chiamiamo «altro» — attese, ufficio, imprevisti. Le ore che
-      scrivi qui non cambiano la paga: servono solo a sapere dove va la giornata.</p>
+      interventi</b> dal gestionale, e contano solo il lavoro sui clienti. Le visite che nel
+      foglio si chiamano <b>riordino magazzino</b> o <b>riordino furgone</b> non sono clienti:
+      sono tempo speso su quelle mansioni, e vanno da sole nella colonna della pulizia del
+      mezzo e magazzino. La differenza che resta è tempo che il gestionale non traccia:
+      scrivi quanto è andato in tragitti, correggi la pulizia se il conto non torna, e quello
+      che avanza lo chiamiamo «altro» — attese, ufficio, imprevisti. Le ore che scrivi qui non
+      cambiano la paga: servono solo a sapere dove va la giornata.</p>
     <div class="ff-tw"><table class="bp-t fitta"><thead><tr>
       <th>Tecnico</th><th class="n">Ore pagate</th><th class="n">Sugli interventi</th>
       <th class="n">Scarto</th><th class="n">di cui tragitti</th>
@@ -17298,6 +17327,27 @@ function handleFiles(fileList){
    Sono lavoro vero, ma non producono ricavo e non contano come visite. */
 const RE_INTERNO=/client[ei]\s*intern|sede\s*(azienda|interna)|lavori\s*intern/i;
 
+/* Nel foglio interventi certe «visite» non sono clienti: sono il tempo che
+   il tecnico ha speso a rimettere a posto il magazzino o il furgone. Il
+   gestionale non sa dirlo in altro modo, così gli si dà il nome di un
+   cliente — ma un cliente non è, e contarlo fra i clienti gonfia le visite
+   e sporca i margini. Qui si riconoscono dal nome e si mettono da parte,
+   ciascuno con la sua mansione: le ore restano, il ricavo no.
+
+   Serve la parola «riordino»: un cliente che si chiama «Magazzini Rossi»
+   non deve finirci dentro per sbaglio. */
+const MANSIONI=[
+  {k:"magazzino", re:/\briordin\w*\b[^a-z]{0,12}\bmagazzin/i,          et:"Riordino magazzino"},
+  {k:"furgone",   re:/\briordin\w*\b[^a-z]{0,12}\b(furgon|mezz|auto)/i, et:"Riordino furgone"},
+  {k:"riordino",  re:/^\s*riordin/i,                                     et:"Altro riordino"}
+];
+function mansioneDi(cliente){
+  const c=String(cliente||"");
+  for(const m of MANSIONI) if(m.re.test(c)) return m.k;
+  return null;
+}
+function etMansione(k){ const m=MANSIONI.find(x=>x.k===k); return m?m.et:k; }
+
 function extractRows(json){
   if(!json.length) return [];
   const headers=Object.keys(json[0]);
@@ -17315,8 +17365,9 @@ function extractRows(json){
     const durRaw=Number(String(r[cDur]).replace(",","."));
     const cliente=norm(r[cCli])||"(n/d)";
     const id=String(r[cId]!=null&&r[cId]!==""?r[cId]:op+"|"+d.getTime()+"|"+i);
+    const mans=mansioneDi(cliente);
     const comune={
-      base:id, cliente, interno:RE_INTERNO.test(cliente),
+      base:id, cliente, mansione:mans, interno:!!mans||RE_INTERNO.test(cliente),
       durRaw:isNaN(durRaw)?0:durRaw,
       y:d.getFullYear(),m:d.getMonth(),day:d.getDate(),
       dayKey:d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()),
@@ -17545,7 +17596,9 @@ function compute(){
     const e=emp[r.sig]||(emp[r.sig]={sig:r.sig,clienti:new Set(),interventi:0,appoggio:0,
       interni:0,minInterni:0,giorni:new Set(),ferialiDays:new Set(),min:0,weekendMin:0,perDay:{}});
     /* i lavori interni restano fra le ore lavorate, ma non sono produzione */
-    if(r.interno){ e.interni++; e.minInterni+=effMinutes(r)||0; }
+    if(r.interno){ e.interni++; e.minInterni+=effMinutes(r)||0;
+      if(r.mansione){ e.minMans=e.minMans||{};
+        e.minMans[r.mansione]=(e.minMans[r.mansione]||0)+(effMinutes(r)||0); } }
     else { e.clienti.add(r.cliente); e.interventi++; if(r.app) e.appoggio++; }
     e.giorni.add(r.dayKey);
     const mins=effMinutes(r); e.min+=mins;
@@ -17557,7 +17610,7 @@ function compute(){
     const feriali=e.ferialiDays.size, pagati=feriali*ore*60+e.weekendMin;
     return {sig:e.sig,name:dispName(e.sig),azienda:state.settings.aziendaBySig[e.sig]||"",
       clienti:e.clienti.size,interventi:e.interventi,appoggio:e.appoggio,
-      interni:e.interni,minInterni:e.minInterni,giorni:e.giorni.size,
+      interni:e.interni,minInterni:e.minInterni,minMans:e.minMans||{},giorni:e.giorni.size,
       feriali,weekendMin:e.weekendMin,min:e.min,pagati,scarto:pagati-e.min,perDay:e.perDay,cntDay:e.cntDay||{},interventiTot:e.interventi};
   });
   list.sort((a,b)=>b.min-a.min);
@@ -18019,9 +18072,14 @@ function renderKPIs(d){
   const tApp=d.list.reduce((s,e)=>s+(e.appoggio||0),0);
   const tIntn=d.list.reduce((s,e)=>s+(e.interni||0),0);
   const mIntn=d.list.reduce((s,e)=>s+(e.minInterni||0),0);
+  const mMag=d.list.reduce((s,e)=>s+((e.minMans||{}).magazzino||0),0);
+  const mFur=d.list.reduce((s,e)=>s+((e.minMans||{}).furgone||0),0);
   const k=[["Dipendenti",fmt(d.list.length),""],
     ["Interventi",fmt(tInt),tApp?'<small>'+fmt(tApp)+" in appoggio</small>":""],
     ["Lavori interni",fmt(tIntn),tIntn?'<small>'+(mIntn/60).toFixed(0)+" h, fuori produzione</small>":""],
+    ...(mMag+mFur ? [["Magazzino e furgone",(Math.round((mMag+mFur)/6)/10).toLocaleString("it-IT")+" h",
+      '<small>'+(mMag?Math.round(mMag/60)+" h magazzino":"")+(mMag&&mFur?" · ":"")+
+      (mFur?Math.round(mFur/60)+" h furgone":"")+'</small>']] : []),
     ["Minuti effettivi",fmt(tMin),'<small>'+(tMin/60).toFixed(0)+" h</small>"],
     ["Minuti pagati",fmt(tPag),'<small>'+(tPag/60).toFixed(0)+" h</small>"],
     ["Scarto totale",fmt(tSc),'<small>'+(tPag?Math.round(tSc/tPag*100):0)+"%</small>"]];
@@ -18053,21 +18111,29 @@ function badge(az){
 function renderClienti(d){
   let h='<thead><tr><th>Dipendente</th><th>Azienda</th><th class="num">Clienti unici</th>'+
     '<th class="num">Interventi</th><th class="num" title="Interventi svolti insieme a un altro tecnico, che li ha firmati">di cui in appoggio</th>'+
-    '<th class="num" title="Lavori su cliente interno: non contano come produzione, le ore restano">Lavori interni</th></tr></thead><tbody>';
+    '<th class="num" title="Lavori su cliente interno: non contano come produzione, le ore restano">Lavori interni</th>'+
+    '<th class="num" title="Tempo speso a rimettere a posto il magazzino: nel foglio sono le visite che si chiamano «riordino magazzino»">Riordino magazzino</th>'+
+    '<th class="num" title="Tempo speso sul furgone: nel foglio sono le visite che si chiamano «riordino furgone»">Riordino furgone</th></tr></thead><tbody>';
+  const oreM = m => m ? (Math.round(m / 6) / 10).toLocaleString("it-IT") + " h" : '<span style="color:var(--ink-300)">—</span>';
   [...d.list].sort((a,b)=>b.clienti-a.clienti).forEach(e=>{
     h+='<tr><td class="name">'+esc(e.name)+"</td><td>"+badge(e.azienda)+'</td><td class="num">'+fmt(e.clienti)+
       '</td><td class="num">'+fmt(e.interventi)+
       '</td><td class="num">'+(e.appoggio?fmt(e.appoggio):'<span style="color:var(--ink-300)">—</span>')+
       '</td><td class="num">'+(e.interni?fmt(e.interni)+' <small style="color:var(--ink-300)">'+
-        Math.round((e.minInterni||0)/60)+' h</small>':'<span style="color:var(--ink-300)">—</span>')+"</td></tr>";
+        Math.round((e.minInterni||0)/60)+' h</small>':'<span style="color:var(--ink-300)">—</span>')+
+      '</td><td class="num">'+oreM((e.minMans||{}).magazzino)+
+      '</td><td class="num">'+oreM((e.minMans||{}).furgone)+"</td></tr>";
   });
   // clienti unici complessivi (un cliente servito da più dipendenti conta una volta)
   const uniciTot=new Set(getRows().filter(r=>!r.interno).map(r=>r.cliente)).size;
   const intTot=d.list.reduce((a,e)=>a+e.interventi,0);
   const appTot=d.list.reduce((a,e)=>a+(e.appoggio||0),0);
   const intnTot=d.list.reduce((a,e)=>a+(e.interni||0),0);
+  const magTot=d.list.reduce((a,e)=>a+((e.minMans||{}).magazzino||0),0);
+  const furTot=d.list.reduce((a,e)=>a+((e.minMans||{}).furgone||0),0);
   h+='<tr class="total"><td>TOTALE</td><td></td><td class="num">'+fmt(uniciTot)+'</td><td class="num">'+fmt(intTot)+
-     '</td><td class="num">'+(appTot?fmt(appTot):"—")+'</td><td class="num">'+(intnTot?fmt(intnTot):"—")+"</td></tr>";
+     '</td><td class="num">'+(appTot?fmt(appTot):"—")+'</td><td class="num">'+(intnTot?fmt(intnTot):"—")+
+     '</td><td class="num">'+oreM(magTot)+'</td><td class="num">'+oreM(furTot)+"</td></tr>";
   $("#tblClienti").innerHTML=h+"</tbody>";
 }
 function renderGiorni(d){
@@ -19311,6 +19377,7 @@ window.FFI = {
   state: state, renderAll: renderAll, allRows: allRows, periodRows: periodRows,
   compute: compute, computeRicavi: computeRicavi, anomalies: anomalies,
   estremiGiorni: estremiGiorni,
+  mansioni: MANSIONI, etMansione: etMansione, mansioneDi: mansioneDi,
   anomaliePending: anomaliePending,
   servedClients: servedClients, listino: listino, periodLabel: periodLabel,
   /* usati dai ponti verso Produzione */
