@@ -3262,6 +3262,14 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 
 /* colonne affiancate dove servono */
 .ff-two{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+/* il dettaglio richiudibile sotto una tabella */
+.ff-det{margin-top:10px}
+.ff-det>summary{cursor:pointer;font-size:12.5px;color:var(--s-ink2);list-style:none;
+  display:inline-flex;align-items:center;gap:6px;padding:4px 0}
+.ff-det>summary::-webkit-details-marker{display:none}
+.ff-det>summary::before{content:"›";display:inline-block;transition:transform .15s;font-size:15px}
+.ff-det[open]>summary::before{transform:rotate(90deg)}
+.ff-det>summary:hover{color:var(--s-em-d)}
 /* storico delle paghe: da dove viene la cifra */
 .bpz td.sto.banca{background:var(--s-em-50)}
 .bpz td.sto.disc{background:var(--s-amb-50)}
@@ -4456,31 +4464,28 @@ FF.MODULES = [
       d:"Il riassunto di un periodo: in alto si sceglie se guardare il mese o una settimana sola. Quanto spetta a ogni dipendente — paga ordinaria, ore extra, 13ª e 14ª, provvigioni, rimborsi e acconti — e dove sono finite le ore: lavorate, pagate, di tragitto, di pulizia mezzo e magazzino.",
       hosts:["ffbRiep"], scope:"bpz", shellBottom:["ffbOre","ffbMedie","ffbPresSett","ffbConfSett"],
       shellRender:["paghe","ore","medie","confsett"] },
-    { noEmpty:true, id:"bp-ferie", label:"Ferie", of:"Gestione dipendenti · 04",
+    { noEmpty:true, id:"bp-ferie", label:"Ferie", of:"Gestione dipendenti · 03",
       d:"Quante ferie spettano a ciascuno, quante ne ha prese mese per mese e quante gliene restano. Il monte è comune ma si può cambiare per singolo dipendente.",
       hosts:["ffbFerie"], scope:"bpz", shellRender:["paghe"] },
-    { noEmpty:true, id:"bp-buoni", label:"Buoni Edenred", of:"Gestione dipendenti · 05",
+    { noEmpty:true, id:"bp-buoni", label:"Buoni Edenred", of:"Gestione dipendenti · 04",
       d:"Quanto riceve ciascuno di buono Edenred, mese per mese. Si scrive a mano: il buono non è paga e resta fuori dal «Da pagare», ma qui si vede quanto è stato dato, a chi e quando.",
       hosts:["ffbBuoni"], scope:"bpz", shellRender:["paghe"] },
-    { noEmpty:true, id:"bp-orario", label:"Orario multiperiodale", of:"Gestione dipendenti · 06",
-      d:"L'orario non si chiude ogni settimana ma sull'anno: orario programmato, ore effettive, saldo multiperiodale, straordinario e saldo progressivo, mese per mese e dipendente per dipendente. Con il controllo del riposo di 11 ore.",
-      hosts:["ffbOrario"], shellRender:["orario"], period:"prod" },
-    { noEmpty:true, id:"bp-nuovi", label:"Lavori nuovi acquisiti", of:"Gestione dipendenti · 07",
+    { noEmpty:true, id:"bp-nuovi", label:"Lavori nuovi acquisiti", of:"Gestione dipendenti · 05",
       d:"I clienti nuovi portati dai dipendenti e la provvigione sull'imponibile del primo anno di contratto.",
       hosts:["ffbNuovi"], scope:"bpz", shellRender:["paghe"] },
-    { noEmpty:true, id:"bp-dip", label:"Dipendenti e paghe", of:"Gestione dipendenti · 08",
+    { noEmpty:true, id:"bp-dip", label:"Dipendenti e paghe", of:"Gestione dipendenti · 06",
       d:"Anagrafica, paga giornaliera, oraria o mensile, quota di 13ª e 14ª e tariffe delle ore extra.",
       hosts:["ffbDip"], scope:"bpz", shellRender:["paghe"] },
-    { noEmpty:true, id:"bp-storico", label:"Storico delle paghe", of:"Gestione dipendenti · 09",
+    { noEmpty:true, id:"bp-storico", label:"Storico delle paghe", of:"Gestione dipendenti · 07",
       d:"Quello che è stato pagato mese per mese prima dell'app: un importo per dipendente, il segno di chi è stato pagato e la nota del quaderno. Non si calcola niente, si guarda e si corregge.",
       hosts:["ffbStorico"], scope:"bpz", shellRender:["paghe"] },
-    { noEmpty:true, id:"bp-bonifici", label:"Buste e bonifici", of:"Gestione dipendenti · 10",
+    { noEmpty:true, id:"bp-bonifici", label:"Buste e bonifici", of:"Gestione dipendenti · 08",
       d:"Quello che hai segnato nello storico delle paghe, contro quello che \u00e8 uscito davvero dal conto. Si caricano gli estratti conto in Excel e l'app abbina i bonifici alle persone.",
       hosts:["ffbBonifici"], scope:"bpz", shellRender:["paghe"] },
-    { id:"cos-dip", label:"Costi per dipendente", of:"Gestione dipendenti \u00b7 11",
+    { id:"cos-dip", label:"Costi per dipendente", of:"Gestione dipendenti \u00b7 09",
     d:"Le voci di costo di ogni dipendente, più la quota dei costi accessori della sua azienda.",
-    move:["mI:#flotta","mI:#costiDett"], shellBottom:["ffBusteDett","ffConsumi"],
-    shellRender:["bustedett","consumi"], period:"both" }
+    move:["mI:#flotta","mI:#costiDett"], shellBottom:["ffBusteDett","ffConsumi","ffAccDip"],
+    shellRender:["bustedett","consumi","accdip"], period:"both" }
   ]},
 
   /* 7 · LISTINO — tolto a dicembre 2026. I dati restano e continuano ad
@@ -4841,8 +4846,8 @@ const RENDER = {
   import:   () => FF.renderImport && FF.renderImport(),
   listino:  () => FF.renderListino && FF.renderListino(),
   consumi:  () => FF.renderConsumi && FF.renderConsumi(),
+  accdip:   () => FF.renderAccDip && FF.renderAccDip(),
   medie:    () => FF.renderMedieOre && FF.renderMedieOre(),
-  orario:   () => FF.renderOrario && FF.renderOrario(),
   ore:      () => FF.renderOreRiep && FF.renderOreRiep(),
   caricaint:() => FF.renderCaricaInt && FF.renderCaricaInt(),
   magazzino:() => FF.renderConsumoMerce && FF.renderConsumoMerce(),
@@ -12743,690 +12748,75 @@ FF.renderMedieOre = function(){
 };
 
 /* =========================================================================
-   ORARIO MULTIPERIODALE
-   L'orario non si chiude ogni settimana ma sull'anno: in inverno si lavora
-   meno, d'estate di più, e quello che conta è la media. Le regole, come le
-   ha dette Omar:
-     · la media annua punta a 40 ore a settimana;
-     · fra 35 e 45 non succede niente: le ore in più restano in banca, quelle
-       in meno si recuperano;
-     · sopra le 45 (e fino al tetto di legge di 48) le ore si pagano come
-       straordinario, perché oltre quella soglia non si possono accantonare;
-     · sotto le 35 le ore non lavorate si tolgono dalla busta;
-     · fra la fine di una giornata e l'inizio della successiva devono
-       passare 11 ore.
-   Il prospetto del mese ha cinque colonne: orario programmato, ore
-   effettive, saldo multiperiodale, straordinario, saldo progressivo.
+   COSTI ACCESSORI PER DIPENDENTE
+   I costi che l'azienda ha comunque — affitto, consulenze, assicurazioni,
+   l'ufficio — non sono di nessun dipendente in particolare, ma vanno
+   recuperati dal lavoro di tutti. Qui si vede quanto pesa su ciascuno: i
+   costi della SUA azienda divisi per quanti sono.
+
+   È una divisione in parti uguali, non una stima: chi lavora di più non
+   porta una quota più grande. Serve a sapere da quanto parte ogni
+   dipendente prima ancora di aver fatto un intervento.
    ========================================================================= */
+FF.renderAccDip = function(){
+  const box = $$("#ffAccDip"); if (!box) return;
+  if (!window.FFI || !FFI.accessoriDip){ box.innerHTML = ""; return; }
+  const D = FFI.accessoriDip();
+  const az = FF.azienda();
+  const quali = az === "A" || az === "B" ? [az] : ["A", "B"];
+  const eur2 = n => (n || 0).toLocaleString("it-IT",
+    { style:"currency", currency:"EUR", minimumFractionDigits:2,
+      maximumFractionDigits:2, useGrouping:"always" });
 
-const OR_MESI = ["gennaio","febbraio","marzo","aprile","maggio","giugno",
-                 "luglio","agosto","settembre","ottobre","novembre","dicembre"];
-const OR_BREVI = ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
+  const sezioni = quali.map(a => {
+    const d = D[a] || {};
+    const nome = a === "A" ? "Sanitech srl" : "NSA srl";
+    if (!d.n) return `<div class="ff-group">
+      <div class="ff-group-h">Costi accessori per dipendente<span class="src">${nome}</span></div>
+      <p class="ff-group-d">Nessun dipendente di ${nome} ha interventi nel periodo scelto:
+        senza sapere fra quanti dividere, la quota non si può calcolare.</p></div>`;
 
-/* le soglie della fascia neutra, e il tetto di legge */
-const OR_MIN = 35, OR_MAX = 45, OR_LEGGE = 48, OR_RIPOSO = 11;
+    const quota = d.quotaFix + d.quotaVar;
+    const voci = d.fissi.concat(d.variabili).filter(v => v.val)
+      .sort((x, y) => y.val - x.val);
+    const detta = voci.map(v => `${v.nome}: ${eur2(v.val / d.n)}`).join("\n");
 
-/* il calendario dell'orario programmato dato da Omar per il 2025. Vale come
-   punto di partenza: nella pagina si corregge mese per mese, e ogni anno ha
-   il suo. L'unità (ore a settimana oppure ore nel mese) si sceglie lì. */
-const OR_2025 = [27, 31, 36, 33, 34, 36, 35, 32, 35, 37, 34, 31];
+    const righe = d.sigs.map(x => `<tr>
+        <td>${esc(x.nome)}</td>
+        <td class="n">${eur2(d.quotaFix)}</td>
+        <td class="n">${eur2(d.quotaVar)}</td>
+        <td class="n b" title="${esc(detta)}">${eur2(quota)}</td>
+      </tr>`).join("");
 
-const orEur = n => (n == null || isNaN(n)) ? "—"
-  : n.toLocaleString("it-IT", { useGrouping:"always", minimumFractionDigits:2, maximumFractionDigits:2 }) + " €";
-/* ore decimali lette a orologio: 7,5 → "7:30" */
-function orOre(ore, segno){
-  const v = Number(ore) || 0;
-  const m = Math.round(Math.abs(v) * 60);
-  const s = v < -0.004 ? "−" : (segno && v > 0.004 ? "+" : "");
-  return s + Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0");
-}
-/* In questa pagina i tempi si scrivono in minuti, con accanto le stesse
-   cifre lette a orologio: "9.000 (150,00 h)". I minuti servono per i conti
-   e per confrontarli con la tabella dei minuti per giorno; le ore per
-   capire al volo di quanto si sta parlando. */
-function orMin(ore, segno){
-  const v = Number(ore) || 0;
-  const m = Math.round(Math.abs(v) * 60);
-  const s = v < -0.004 ? "\u2212" : (segno && v > 0.004 ? "+" : "");
-  return s + m.toLocaleString("it-IT", {useGrouping:"always",  useGrouping:"always" }) + ' <small class="or-h">(' + orOre(Math.abs(v)) + " h)</small>";
-}
-/* la stessa cosa dentro una frase, senza tag */
-function orMinT(ore){
-  const v = Number(ore) || 0;
-  return Math.round(Math.abs(v) * 60).toLocaleString("it-IT", {useGrouping:"always",  useGrouping:"always" }) + " minuti (" + orOre(Math.abs(v)) + " h)";
-}
-
-const orSett = k => new Date(+k.slice(0, 4), +k.slice(5), 0).getDate() / 7;
-const orAnnoSett = a => (new Date(a, 1, 29).getMonth() === 1 ? 366 : 365) / 7;
-
-/* ─────────────────── il calendario dell'orario ─────────────────── */
-function orCal(){
-  const I = window.FFI; if (!I) return {};
-  const s = I.state.settings;
-  return s.orarioProg || (s.orarioProg = { unita:"settimana", anni:{ 2025:OR_2025.slice() } });
-}
-FF.orarioAnno = function(anno){
-  const C = orCal();
-  const a = String(anno);
-  if (!C.anni[a]){
-    /* un anno nuovo parte dall'ultimo che c'è, non da zero */
-    const vicini = Object.keys(C.anni).sort();
-    const src = vicini.length ? C.anni[vicini[vicini.length - 1]] : OR_2025;
-    C.anni[a] = src.slice();
-  }
-  return C.anni[a];
-};
-FF.orarioUnita = function(){ return orCal().unita === "mese" ? "mese" : "settimana"; };
-FF.orarioSet = function(anno, i, v){
-  const a = FF.orarioAnno(anno);
-  a[i] = Math.max(0, Math.round((Number(v) || 0) * 100) / 100);
-  window.FFI.persist();
-};
-FF.orarioUnitaSet = function(u){
-  orCal().unita = (u === "mese") ? "mese" : "settimana";
-  window.FFI.persist();
-};
-/* ore programmate di un mese, qualunque sia l'unità del calendario */
-function orProg(k){
-  const v = FF.orarioAnno(+k.slice(0, 4))[+k.slice(5) - 1] || 0;
-  return FF.orarioUnita() === "mese" ? v : v * orSett(k);
-}
-
-/* ─────────────────── le ore di un mese ─────────────────── */
-function orOreMese(m, id){
-  const p = (m && m.pres && m.pres[id]) || null;
-  if (!p) return null;
-  let lav = 0, giust = 0, gg = 0;
-  Object.keys(p).forEach(g => {
-    const c = p[g] || {};
-    const o = (+c.o || 0) + (+c.s || 0) + (+c.n || 0) + (+c.d || 0);
-    if (o > 0){ lav += o; gg++; }
-    giust += (+c.g || 0);
-  });
-  return (lav || giust) ? { lav, giust, gg } : null;
-}
-
-/* ─────────────────── il prospetto di un dipendente ───────────────────
-   Un anno, mese per mese. Le ore giustificate (ferie, permessi) contano
-   come lavorate verso l'orario programmato: chi è in ferie non è in debito
-   di ore. Lo straordinario è quello che in quel mese ha superato il tetto
-   delle 45 ore medie: non si può accantonare, quindi si paga e esce dal
-   saldo. */
-FF.prospettoOrario = function(id, anno){
-  const B = window.FFB; if (!B || !B.state) return null;
-  const S = B.state();
-  let prog = 0, lav = 0, giust = 0, extra = 0, prigo = 0, conDati = 0;
-  const mesi = [];
-  for (let i = 0; i < 12; i++){
-    const k = anno + "-" + String(i + 1).padStart(2, "0");
-    const x = orOreMese(S.mesi[k], id);
-    const pr = orProg(k), sett = orSett(k);
-    const eff = x ? x.lav : 0, gi = x ? x.giust : 0;
-    const tetto = OR_MAX * sett;
-    const stra = Math.max(0, eff - tetto);
-    const saldo = x ? (eff - stra + gi) - pr : 0;
-    if (x) conDati++;
-    prog += x ? pr : 0; lav += eff; giust += gi; extra += stra;
-    prigo += saldo;
-    mesi.push({ mese:k, i, dati:!!x, sett, prog:pr, eff, giust, gg:x ? x.gg : 0,
-                media: sett ? eff / sett : 0, stra, saldo, prog_:prigo,
-                oltreLegge: eff > OR_LEGGE * sett });
-  }
-  if (!conDati) return null;
-  /* il conto dell'anno si fa sulle settimane dei mesi che hanno dati:
-     a maggio non si può dire che l'anno è sotto le 35 ore */
-  const settTot = mesi.filter(m => m.dati).reduce((a, m) => a + m.sett, 0);
-  const utili = lav - extra + giust;
-  const media = settTot ? utili / settTot : 0;
-  const minimo = OR_MIN * settTot;
-  /* «orario programmato» è la somma dei soli mesi che hanno presenze: finché
-     mancano dei mesi non è il programma dell'anno, ed è giusto che sia più
-     basso. L'anno intero si tiene a parte, per poterlo dire. */
-  const progAnno = mesi.reduce((a, m) => a + m.prog, 0);
-  return { id, anno, mesi, settTot, prog, progAnno, lav, giust, stra:extra,
-           saldo:prigo, media, conDati,
-           daDefalcare: utili < minimo ? minimo - utili : 0,
-           completo: conDati === 12 };
-};
-
-/* ═══════════════════════ BANCA ORE ═══════════════════════
-   Le ore lavorate in più non finiscono in busta come straordinario: vanno in
-   un conto intestato al dipendente, che poi le riprende come permesso
-   retribuito. L'azienda risparmia la maggiorazione — paga l'ora al valore
-   ordinario, spostata nel tempo — e il dipendente non perde niente.
-
-   Qui il conto non si scrive a mano: è già nei numeri dell'orario
-   multiperiodale. Nei mesi in cui si è lavorato più del programmato il saldo
-   è positivo e quelle ore entrano in banca; nei mesi sotto il programmato il
-   saldo è negativo e sono ore riprese. Le ore che hanno superato le 45 ore
-   medie restano fuori: quelle si pagano come straordinario e non si possono
-   accantonare.
-
-   Le tre cose che una banca ore deve avere, e che si impostano qui sopra:
-     · il conto individuale, aggiornato e tracciabile — è questa tabella;
-     · il tetto massimo di accumulo: per una piccola azienda sta fra 40 e 80
-       ore all'anno. Le ore oltre il tetto non si possono accantonare e
-       tornano a essere straordinario con la maggiorazione;
-     · il periodo di compensazione: entro quanto le ore vanno riprese.
-       Scaduto il termine il residuo si liquida in busta, al valore
-       ordinario e senza maggiorazione.
-   Il saldo non fa TFR finché resta ore: ci entra solo se viene liquidato in
-   denaro. Un permesso preso dalla banca è giornata retribuita a tutti gli
-   effetti e conta per la 13ª e la 14ª.                                   */
-const BO_DEF = { tetto:80, periodo:12 };
-/* le ore tonde si scrivono tonde: «80 ore», non «80:00 ore» */
-const boH = n => Math.abs(Math.round((Number(n) || 0) * 60) % 60) < 1
-  ? String(Math.round(Number(n) || 0)) : orOre(n);
-function boCfg(){
-  const I = window.FFI;
-  if (!I) return Object.assign({}, BO_DEF);
-  const s = I.state.settings;
-  const c = s.bancaOre || (s.bancaOre = Object.assign({}, BO_DEF));
-  if (c.tetto == null || isNaN(+c.tetto)) c.tetto = BO_DEF.tetto;
-  if ([3, 6, 12].indexOf(+c.periodo) < 0) c.periodo = 12;
-  return c;
-}
-FF.bancaOreCfg = boCfg;
-FF.bancaOreSet = function(k, v){
-  const c = boCfg();
-  if (k === "tetto") c.tetto = Math.max(0, Math.round((Number(String(v).replace(",", ".")) || 0) * 100) / 100);
-  else if (k === "periodo") c.periodo = [3, 6, 12].indexOf(+v) >= 0 ? +v : 12;
-  if (window.FFI) window.FFI.persist();
-};
-const BO_ET = {
-  3:["1° trimestre","2° trimestre","3° trimestre","4° trimestre"],
-  6:["1° semestre","2° semestre"],
-  12:["anno intero"]
-};
-function boPeriodi(anno){
-  const n = boCfg().periodo, out = [];
-  for (let i = 0; i < 12; i += n)
-    out.push({ da:i, a:Math.min(11, i + n - 1), et:BO_ET[n][i / n],
-               fine:OR_MESI[Math.min(11, i + n - 1)] + " " + anno });
-  return out;
-}
-/* quanto vale un'ora ordinaria per questo dipendente, comunque sia pagato */
-function boOraOrd(d, anno){
-  const B = window.FFB; if (!B || !B.state) return 0;
-  const T = B.state().tariffe;
-  const og = (+T.oreGiorno) || 8, tar = +d.tariffa || 0;
-  if (d.tipo === "oraria") return tar;
-  if (d.tipo === "giornaliera") return og ? tar / og : 0;
-  /* fisso mensile: l'ora media di un anno pieno da 40 ore a settimana */
-  const h = 40 * orAnnoSett(anno);
-  return h ? tar * 12 / h : 0;
-}
-/* e quanto costerebbe la stessa ora pagata come straordinario */
-function boOraStra(d){
-  const B = window.FFB; if (!B || !B.state) return 0;
-  const T = B.state().tariffe;
-  const p = d && d.tar ? d.tar.s : null;
-  return (p == null || p === "") ? (+T.s || 0) : (+p || 0);
-}
-/* il mese su cui è ferma l'app, per sapere quali periodi sono già scaduti */
-function boOggi(){
-  const k = (FF.meseShell && FF.meseShell()) || "";
-  return /^\d{4}-\d{2}$/.test(k) ? { a:+k.slice(0, 4), m:+k.slice(5) - 1 }
-                                 : { a:new Date().getFullYear(), m:new Date().getMonth() };
-}
-
-/* il conto di un dipendente, periodo per periodo */
-FF.bancaOre = function(id, anno, p){
-  p = p || FF.prospettoOrario(id, anno);
-  if (!p) return null;
-  const d = (window.FFB.state().dip || []).find(x => x.id === id);
-  if (!d) return null;
-  const c = boCfg(), tetto = +c.tetto > 0 ? +c.tetto : 0;
-  const oggi = boOggi();
-  const oraOrd = boOraOrd(d, anno), oraStra = boOraStra(d);
-  let versate = 0, riprese = 0;
-  const banca = new Array(12).fill(null);
-  const periodi = boPeriodi(anno).map(x => {
-    let v = 0, r = 0, saldo = 0, dati = false;
-    for (let i = x.da; i <= x.a; i++){
-      const m = p.mesi[i];
-      if (!m.dati){ banca[i] = saldo; continue; }
-      dati = true;
-      if (m.saldo > 0) v += m.saldo; else r += -m.saldo;
-      saldo += m.saldo;
-      banca[i] = saldo;                      // il conto si azzera a ogni periodo
-    }
-    versate += v; riprese += r;
-    const chiuso = anno < oggi.a || (anno === oggi.a && x.a < oggi.m);
-    const oltre = tetto ? Math.max(0, saldo - tetto) : 0;
-    return Object.assign({}, x, { v:v, r:r, saldo, dati, chiuso, oltre,
-      /* scaduto il periodo il residuo si liquida: ore al valore ordinario */
-      liquida: chiuso && saldo > 0.004 ? saldo : 0,
-      /* un saldo negativo a fine periodo sono ore che l'azienda ha anticipato */
-      debito: chiuso && saldo < -0.004 ? -saldo : 0 });
-  });
-  const corrente = periodi.filter(x => !x.chiuso)[0] || periodi[periodi.length - 1];
-  const saldo = corrente ? corrente.saldo : 0;
-  const usato = tetto ? Math.min(100, Math.max(0, saldo / tetto * 100)) : 0;
-  const oltreTetto = tetto ? Math.max(0, saldo - tetto) : 0;
-  const daLiquidare = periodi.reduce((a, x) => a + x.liquida, 0);
-  return { id, d, anno, p, periodi, corrente, saldo, versate:r2b(versate), riprese:r2b(riprese),
-    tetto, usato, oltreTetto, daLiquidare, banca, oraOrd, oraStra,
-    valore: saldo * oraOrd, valoreLiq: daLiquidare * oraOrd,
-    /* il risparmio è la maggiorazione che non si paga: l'ora accantonata
-       costerà l'ordinario invece della tariffa dello straordinario */
-    risparmio: Math.max(0, versate * (oraStra - oraOrd)),
-    stato: oltreTetto > 0.004 ? "oltre" : (saldo < -0.004 ? "debito"
-      : (tetto && usato >= 80 ? "vicino" : (saldo > 0.004 ? "ok" : "vuoto"))) };
-};
-const r2b = n => Math.round((Number(n) || 0) * 100) / 100;
-
-/* il tetto di legge non è sul mese ma sulla media di quattro mesi:
-   48 ore medie a settimana, estendibili a 12 mesi con accordo collettivo */
-function boQuattroMesi(p){
-  const out = [];
-  for (let i = 0; i + 3 < 12; i++){
-    const w = p.mesi.slice(i, i + 4);
-    if (w.some(m => !m.dati)) continue;
-    const sett = w.reduce((a, m) => a + m.sett, 0);
-    const ore = w.reduce((a, m) => a + m.eff, 0);
-    const media = sett ? ore / sett : 0;
-    if (media > OR_LEGGE + 0.004) out.push({ da:i, a:i + 3, media });
-  }
-  return out;
-}
-
-function orBanca(righe, anno){
-  const c = boCfg();
-  const conti = righe.map(({ d, p }) => FF.bancaOre(d.id, anno, p)).filter(Boolean);
-  const per = boPeriodi(anno);
-  const cfg = `<p class="ff-group-d">Le ore in più non si pagano con la maggiorazione: si mettono da
-      parte e il dipendente se le riprende come permesso retribuito. Il conto qui sotto esce dai
-      numeri dell'orario multiperiodale: i mesi sopra il programmato <b>versano</b>, quelli sotto
-      <b>riprendono</b>. Le ore oltre le ${OR_MAX} ore medie restano fuori dalla banca: quelle si
-      pagano come straordinario.
-      <label class="or-unita">Tetto di accumulo
-        <input type="text" inputmode="decimal" class="bo-in" data-botetto
-          value="${String(c.tetto).replace(".", ",")}"> ore</label>
-      <label class="or-unita">Periodo di compensazione
-        <select data-boperiodo>
-          <option value="3"${+c.periodo === 3 ? " selected" : ""}>trimestrale</option>
-          <option value="6"${+c.periodo === 6 ? " selected" : ""}>semestrale</option>
-          <option value="12"${+c.periodo === 12 ? " selected" : ""}>annuale</option>
-        </select></label></p>
-    <p class="ff-group-d">Per una piccola azienda un tetto ragionevole sta fra <b>40</b> e <b>80</b> ore
-      all'anno. Le ore oltre il tetto non si possono accantonare: tornano a essere straordinario con
-      la maggiorazione. Scaduto il periodo, il residuo si liquida in busta al valore
-      <b>ordinario</b>, senza maggiorazione — ed è solo allora che entra nel calcolo del TFR.</p>`;
-
-  if (!conti.length)
-    return `<div class="ff-group"><div class="ff-group-h">Banca ore<span class="src">${anno}</span></div>
-      ${cfg}<p class="ff-group-d">Per ${anno} non c'è ancora niente da contare.</p></div>`;
-
-  const oltre = conti.filter(x => x.oltreTetto > 0.004);
-  const vicini = conti.filter(x => x.stato === "vicino");
-  const debiti = conti.filter(x => x.saldo < -0.004);
-  const liq = conti.filter(x => x.daLiquidare > 0.004);
-  const totSaldo = conti.reduce((a, x) => a + x.saldo, 0);
-  const totRisp = conti.reduce((a, x) => a + x.risparmio, 0);
-  const totLiq = conti.reduce((a, x) => a + x.valoreLiq, 0);
-
-  const STATI = { oltre:["ko", "oltre il tetto"], vicino:["ko", "vicino al tetto"],
-                  debito:["gr", "ore da recuperare"], ok:["ok", "in banca"], vuoto:["gr", "conto vuoto"] };
-
-  const tab = `<div class="ff-shared-t" style="margin-top:14px"><table class="or-tab bo-tab">
-    <thead><tr><th>Dipendente</th><th class="n">Ore versate</th><th class="n">Ore riprese</th>
-      <th class="n">Saldo in banca</th><th class="n">Tetto</th>
-      <th class="n">Valore del saldo</th><th class="n">Maggiorazione risparmiata</th><th></th></tr>
-      <tr class="or-sub"><th></th><th class="n" colspan="3">minuti, e fra parentesi le stesse cifre in ore</th>
-        <th class="n">quanto del tetto è occupato</th>
-        <th class="n" colspan="2">al valore dell'ora ordinaria</th><th></th></tr></thead>
-    <tbody>${conti.map(x => {
-      const [cls, lab] = STATI[x.stato];
-      return `<tr>
-        <td>${x.d.nome}${x.p.stra > 0.004
-          ? ` <small class="mu">+${orMin(x.p.stra)} fuori banca, da pagare</small>` : ""}</td>
-        <td class="n pos">${x.versate > 0.004 ? orMin(x.versate) : "—"}</td>
-        <td class="n">${x.riprese > 0.004 ? orMin(x.riprese) : "—"}</td>
-        <td class="n ${x.saldo < -0.004 ? "neg" : x.saldo > 0.004 ? "pos" : "mu"}"><b>${orMin(x.saldo, true)}</b>${
-          x.corrente && per.length > 1 ? `<small class="mu">${x.corrente.et}</small>` : ""}</td>
-        <td class="n">${x.tetto ? `<span class="bo-bar${x.oltreTetto > 0.004 ? " ko" : (x.usato >= 80 ? " att" : "")}"><i style="width:${
-            Math.round(x.usato)}%"></i></span><small class="mu">${Math.round(x.usato)}% di ${boH(x.tetto)} h${
-            x.oltreTetto > 0.004 ? " · " + boH(x.oltreTetto) + " h oltre" : ""}</small>`
-          : '<span class="mu">nessun tetto</span>'}</td>
-        <td class="n">${orEur(x.valore)}</td>
-        <td class="n ${x.risparmio > 0.004 ? "pos" : "mu"}">${x.risparmio > 0.004 ? orEur(x.risparmio) : "—"}</td>
-        <td><span class="or-tag ${cls}">${lab}</span></td></tr>`;
-    }).join("")}</tbody>
-    <tfoot><tr><td><b>Totale</b></td>
-      <td class="n">${orMin(conti.reduce((a, x) => a + x.versate, 0))}</td>
-      <td class="n">${orMin(conti.reduce((a, x) => a + x.riprese, 0))}</td>
-      <td class="n"><b>${orMin(totSaldo, true)}</b></td><td></td>
-      <td class="n">${orEur(conti.reduce((a, x) => a + x.valore, 0))}</td>
-      <td class="n pos">${orEur(totRisp)}</td><td></td></tr></tfoot>
-  </table></div>`;
-
-  /* i periodi di compensazione, uno per colonna */
-  const perTab = `<div class="ff-shared-t" style="margin-top:14px"><table class="or-tab bo-per">
-    <thead><tr><th>Dipendente</th>${per.map(x =>
-      `<th class="n">${x.et}</th>`).join("")}<th class="n">Da liquidare</th></tr>
-      <tr class="or-sub"><th></th>${per.map(x =>
-        `<th class="n">saldo a fine ${x.fine}</th>`).join("")}<th class="n">residuo scaduto, in euro</th></tr></thead>
-    <tbody>${conti.map(x => `<tr><td>${x.d.nome}</td>
-      ${x.periodi.map(q => `<td class="n ${q.saldo < -0.004 ? "neg" : q.saldo > 0.004 ? "pos" : "mu"}">${
-        q.dati ? orMin(q.saldo, true) : "·"}${q.liquida > 0.004
-          ? '<small class="mu">scaduto: si liquida</small>'
-          : (q.debito > 0.004 ? '<small class="mu">ore anticipate</small>'
-          : (!q.chiuso && q.dati ? '<small class="mu">in corso</small>' : ""))}</td>`).join("")}
-      <td class="n">${x.daLiquidare > 0.004
-        ? "<b>" + orEur(x.valoreLiq) + "</b><small class=\"mu\">" + boH(x.daLiquidare) + " h</small>"
-        : '<span class="mu">—</span>'}</td></tr>`).join("")}</tbody>
-  </table></div>`;
-
-  /* il tetto di legge sulle 48 ore medie di quattro mesi */
-  const sforo = [];
-  righe.forEach(({ d, p }) => boQuattroMesi(p).forEach(w => sforo.push({ d, w })));
-
-  const avvisi = [];
-  if (oltre.length) avvisi.push(`<div class="ff-quadra ko"><b>${oltre.length === 1
-    ? oltre[0].d.nome + " ha superato il tetto di " + boH(c.tetto) + " ore"
-    : oltre.length + " dipendenti hanno superato il tetto di " + boH(c.tetto) + " ore"}.</b>
-    <span>Le ore oltre il tetto non si possono accantonare: tornano a essere straordinario con la
-    maggiorazione. ${oltre.map(x => x.d.nome + " di " + boH(x.oltreTetto) + " h").join(", ")}.</span></div>`);
-  if (vicini.length) avvisi.push(`<div class="ff-quadra ko"><b>${vicini.length === 1
-    ? vicini[0].d.nome + " è vicino al tetto" : vicini.length + " dipendenti sono vicini al tetto"}.</b>
-    <span>Hanno occupato almeno l'80% del tetto: meglio farli recuperare adesso che accumulare ancora.
-    ${vicini.map(x => x.d.nome + " " + boH(x.saldo) + " h su " + boH(c.tetto)).join(", ")}.</span></div>`);
-  if (liq.length) avvisi.push(`<div class="ff-quadra ko"><b>${orEur(totLiq)} da liquidare in busta.</b>
-    <span>${liq.length === 1 ? "Un periodo di compensazione è" : liq.length + " dipendenti hanno un periodo"}
-    scaduto con ore non riprese: si pagano al valore ordinario, senza maggiorazione, ed entrano nel
-    calcolo del TFR. ${liq.map(x => x.d.nome + " " + boH(x.daLiquidare) + " h").join(", ")}.</span></div>`);
-  if (debiti.length) avvisi.push(`<div class="ff-quadra ko"><b>${debiti.length === 1
-    ? debiti[0].d.nome + " ha il conto in rosso" : debiti.length + " dipendenti hanno il conto in rosso"}.</b>
-    <span>Hanno ripreso più ore di quante ne abbiano versate: sono ore anticipate dall'azienda, da
-    rimettere lavorando nei mesi che restano.
-    ${debiti.map(x => x.d.nome + " " + boH(-x.saldo) + " h").join(", ")}.</span></div>`);
-  if (sforo.length) avvisi.push(`<div class="ff-quadra ko"><b>Il tetto di legge delle
-    ${OR_LEGGE} ore medie è stato superato.</b>
-    <span>La legge guarda la media su quattro mesi, non il singolo mese: ${sforo.slice(0, 6).map(({ d, w }) =>
-      d.nome + " da " + OR_MESI[w.da] + " a " + OR_MESI[w.a] + " (" + orOre(w.media) + " h a settimana)").join(", ")}.
-    Con un accordo collettivo il periodo di riferimento si può allungare fino a dodici mesi.</span></div>`);
-  if (!avvisi.length) avvisi.push(`<div class="ff-quadra ok"><b>Il conto è sotto controllo.</b>
-    <span>Nessuno è oltre il tetto, nessun periodo scaduto da liquidare e nessun conto in rosso.
-    ${totRisp > 0.004 ? "La maggiorazione non pagata vale " + orEur(totRisp) + " nel " + anno + "." : ""}</span></div>`);
-
-  return `<div class="ff-group">
-    <div class="ff-group-h">Banca ore<span class="src">${anno}</span></div>
-    ${cfg}${avvisi.join("")}${tab}
-    <p class="ff-group-d" style="margin-top:16px"><b>Periodi di compensazione.</b>
-      Entro la fine di ogni periodo le ore vanno riprese. Quello che resta si liquida in busta al
-      valore ordinario: ${boCfg().periodo === 12
-        ? "qui il periodo è l'anno, quindi la scadenza è una sola, il 31 dicembre"
-        : "qui le scadenze sono " + per.length + ", a fine " +
-          per.map(x => OR_MESI[x.a]).join(", ").replace(/, ([^,]*)$/, " e $1")}.</p>
-    ${perTab}
-    <p class="ff-group-d" style="margin-top:12px">Un permesso preso dalla banca è giornata
-      retribuita a tutti gli effetti: conta per la 13ª e la 14ª come un giorno lavorato. Il saldo in
-      ore non fa TFR; ci entra solo la parte che viene liquidata in denaro. Se un rapporto di lavoro
-      finisce, le ore non riprese si pagano nell'ultima busta al valore ordinario.</p>
-  </div>`;
-}
-
-/* ─────────────────── riposo di 11 ore ───────────────────
-   Fra l'ultima uscita di un giorno e la prima entrata del giorno dopo.
-   Si sa solo dove il foglio presenze porta gli orari di timbratura. */
-FF.riposiCorti = function(id, anno){
-  const B = window.FFB; if (!B || !B.state) return null;
-  const S = B.state();
-  const giorni = [];
-  for (let i = 1; i <= 12; i++){
-    const k = anno + "-" + String(i).padStart(2, "0");
-    const p = ((S.mesi[k] || {}).pres || {})[id];
-    if (!p) continue;
-    Object.keys(p).forEach(g => {
-      const c = p[g];
-      if (c && (c.in != null || c.out != null))
-        giorni.push({ k, g:+g, in:c.in, out:c.out,
-                      t:new Date(+anno, i - 1, +g).getTime() });
-    });
-  }
-  if (giorni.length < 2) return { orari:false, corti:[] };
-  giorni.sort((a, b) => a.t - b.t);
-  const corti = [];
-  for (let i = 1; i < giorni.length; i++){
-    const a = giorni[i - 1], b = giorni[i];
-    if (a.out == null || b.in == null) continue;
-    const salto = Math.round((b.t - a.t) / 864e5);
-    if (salto !== 1) continue;                       // solo giorni consecutivi
-    const ore = (24 * 60 - a.out + b.in) / 60;
-    if (ore < OR_RIPOSO) corti.push({ da:a, a:b, ore });
-  }
-  return { orari:true, corti, giorni:giorni.length };
-};
-
-/* ─────────────────── la pagina ─────────────────── */
-let orDip = null;      // dipendente aperto nel dettaglio
-
-/* Alza (o abbassa) i dodici numeri in blocco finché la media dell'anno non
-   fa 40 ore a settimana, tenendo la stagionalità così com'è: i mesi bassi
-   restano i più bassi, gli alti i più alti. */
-function orPortaA40(anno){
-  const cal = FF.orarioAnno(anno), unita = FF.orarioUnita();
-  const sett = i => orSett(anno + "-" + String(i + 1).padStart(2, "0"));
-  const tot = cal.reduce((a, v, i) => a + (unita === "mese" ? v : v * sett(i)), 0);
-  if (!tot) return;
-  const f = (40 * orAnnoSett(anno)) / tot;
-  cal.forEach((v, i) => FF.orarioSet(anno, i, Math.round(v * f * 100) / 100));
-}
-
-function orAnnoCorrente(){
-  const k = (FF.meseShell && FF.meseShell()) || "";
-  return /^\d{4}/.test(k) ? +k.slice(0, 4) : new Date().getFullYear();
-}
-
-FF.renderOrario = function(){
-  const box = $$("#ffbOrario"); if (!box) return;
-  const B = window.FFB;
-  if (!box._orOn){
-    box._orOn = true;
-    box.addEventListener("click", e => {
-      const b40 = e.target.closest("[data-or40]");
-      if (b40){ orPortaA40(+b40.dataset.or40); FF.renderOrario(); return; }
-      const tr = e.target.closest("tr[data-ordip]");
-      if (tr){ orDip = (orDip === tr.dataset.ordip) ? null : tr.dataset.ordip; FF.renderOrario(); }
-    });
-    box.addEventListener("change", e => {
-      const u = e.target.closest("[data-orunita]");
-      if (u){ FF.orarioUnitaSet(u.value); FF.renderOrario(); return; }
-      const c = e.target.closest("[data-orcal]");
-      if (c){ FF.orarioSet(+c.dataset.oranno, +c.dataset.orcal, c.value.replace(",", "."));
-              FF.renderOrario(); return; }
-      const bt = e.target.closest("[data-botetto]");
-      if (bt){ FF.bancaOreSet("tetto", bt.value); FF.renderOrario(); return; }
-      const bp = e.target.closest("[data-boperiodo]");
-      if (bp){ FF.bancaOreSet("periodo", bp.value); FF.renderOrario(); }
-    });
-  }
-  const anno = orAnnoCorrente();
-  const unita = FF.orarioUnita();
-  const cal = FF.orarioAnno(anno);
-
-  const annoOre = cal.reduce((a, v, i) =>
-    a + (unita === "mese" ? v : v * orSett(anno + "-" + String(i + 1).padStart(2, "0"))), 0);
-  const mediaCal = annoOre / orAnnoSett(anno);
-  const pieno = 40 * orAnnoSett(anno);
-
-  const calendario = `<div class="ff-group">
-    <div class="ff-group-h">Calendario dell'orario programmato<span class="src">${anno}</span></div>
-    <p class="ff-group-d">Quanto si programma di lavorare in ogni mese. L'orario non si chiude ogni
-      settimana ma sull'anno: d'inverno si sta sotto, d'estate sopra, e quello che conta è la media.
-      Questi numeri si correggono qui, e ogni anno ha i suoi.
-      <label class="or-unita">I numeri sono
-        <select data-orunita>
-          <option value="settimana"${unita === "settimana" ? " selected" : ""}>ore a settimana</option>
-          <option value="mese"${unita === "mese" ? " selected" : ""}>ore in tutto il mese</option>
-        </select></label></p>
-    <div class="or-cal">${cal.map((v, i) => `<label><span>${OR_BREVI[i]}</span>
-      <input type="text" inputmode="decimal" data-orcal="${i}" data-oranno="${anno}"
-        value="${String(v).replace(".", ",")}"></label>`).join("")}</div>
-    <p class="ff-group-d" style="margin-top:10px">In ore sull'anno fa
-      <b>${orMinT(annoOre)}</b>, cioè una media di <b>${orMinT(mediaCal)}</b> a settimana.
-      Un tempo pieno da 40 ore a settimana sarebbe <b>${orMinT(pieno)}</b> sull'anno.
-      ${Math.abs(mediaCal - 40) < 0.05
-        ? "Il calendario ci sta sopra."
-        : `Questo calendario ne programma ${orMinT(Math.abs(pieno - annoOre))} ${
-            annoOre < pieno ? "in meno" : "in più"}: la media esce di
-           ${orOre(mediaCal)} ore a settimana, non 40.
-           <button class="or-b40" data-or40="${anno}">Porta la media a 40 ore a settimana</button>`}</p>
-  </div>`;
-
-  const S = B && B.state ? B.state() : null;
-  const az = (FF.azienda && FF.azienda()) || "";
-  const dip = S ? (S.dip || []).filter(d => !az || !d.az || d.az === az) : [];
-  const righe = dip.map(d => ({ d, p:FF.prospettoOrario(d.id, anno) })).filter(x => x.p);
-
-  if (!righe.length){
-    box.innerHTML = calendario + `<div class="ff-group">
-      <div class="ff-group-h">Prospetto per dipendente<span class="src">${anno}</span></div>
-      <p class="ff-group-d">Per ${anno} non ci sono ancora presenze scritte. Si riempiono in
-      <b>Presenze e ore</b>: carica il foglio presenze, oppure prendi le giornate dagli interventi.</p>
+    return `<div class="ff-group">
+      <div class="ff-group-h">Costi accessori per dipendente<span class="src">${nome}</span></div>
+      <p class="ff-group-d">I costi accessori di ${nome} nel mese — <b>${eur2(d.totFix)}</b> fissi
+        e <b>${eur2(d.totVar)}</b> variabili, <b>${eur2(d.totFix + d.totVar)}</b> in tutto — divisi
+        fra i <b>${d.n}</b> dipendenti che hanno lavorato nel periodo. Ognuno ne porta
+        <b>${eur2(quota)}</b>. Passando sopra il totale di una riga si vede voce per voce.</p>
+      <div class="ff-shared-t"><table class="mo-tab">
+        <thead><tr><th>Dipendente</th>
+          <th class="n" title="Le voci fisse dell-azienda, divise per ${d.n}">Quota fissa</th>
+          <th class="n" title="Le voci variabili di questo mese, divise per ${d.n}">Quota del mese</th>
+          <th class="n">In tutto</th></tr></thead>
+        <tbody>${righe}</tbody>
+        <tfoot><tr><td><b>Totale</b></td>
+          <td class="n">${eur2(d.totFix)}</td>
+          <td class="n">${eur2(d.totVar)}</td>
+          <td class="n b">${eur2(d.totFix + d.totVar)}</td></tr></tfoot>
+      </table></div>
+      ${voci.length ? `<details class="ff-det"><summary>Da che cosa è fatta la quota</summary>
+        <div class="ff-shared-t"><table class="mo-tab">
+          <thead><tr><th>Voce</th><th class="n">Costo del mese</th>
+            <th class="n">A testa</th></tr></thead>
+          <tbody>${voci.map(v => `<tr><td>${esc(v.nome)}</td>
+            <td class="n">${eur2(v.val)}</td><td class="n">${eur2(v.val / d.n)}</td></tr>`).join("")}</tbody>
+        </table></div></details>` : ""}
     </div>`;
-    return;
-  }
-
-  const stato = p => {
-    if (p.stra > 0.004) return ["ko", "straordinario da pagare"];
-    if (p.daDefalcare > 0.004) return ["ko", "ore da defalcare"];
-    if (p.media >= OR_MIN && p.media <= OR_MAX) return ["ok", "dentro la fascia"];
-    return ["gr", "in corso"];
-  };
-
-  const tabella = `<div class="ff-shared-t" style="margin-top:14px"><table class="or-tab">
-    <thead><tr><th>Dipendente</th><th class="n">Orario programmato</th><th class="n">Ore effettive</th>
-      <th class="n">Saldo multiperiodale</th><th class="n">Straordinario</th>
-      <th class="n">Media settimanale</th><th></th></tr>
-      <tr class="or-sub"><th></th><th class="n" colspan="5">minuti, e fra parentesi le stesse cifre in ore</th><th></th></tr></thead>
-    <tbody>${righe.map(({ d, p }) => {
-      const [cls, lab] = stato(p);
-      const aperto = orDip === d.id;
-      return `<tr data-ordip="${d.id}" class="or-r${aperto ? " on" : ""}" title="Clic per il prospetto mese per mese">
-        <td>${d.nome}</td>
-        <td class="n">${orMin(p.prog)}${p.conDati < 12
-          ? ` <small class="mu">su ${p.conDati} ${p.conDati === 1 ? "mese" : "mesi"} con presenze · anno intero ${orMin(p.progAnno)}</small>` : ""}</td>
-        <td class="n">${orMin(p.lav)}${p.giust > 0.004
-          ? ` <small class="mu">+${orMin(p.giust)} giust.</small>` : ""}</td>
-        <td class="n ${p.saldo < -0.004 ? "neg" : p.saldo > 0.004 ? "pos" : "mu"}">${orMin(p.saldo, true)}</td>
-        <td class="n">${p.stra > 0.004 ? orMin(p.stra) : "—"}</td>
-        <td class="n"><b>${orMin(p.media)}</b></td>
-        <td><span class="or-tag ${cls}">${lab}</span></td></tr>` +
-        (aperto ? `<tr class="or-det"><td colspan="7">${orDettaglio(d, p)}</td></tr>` : "");
-    }).join("")}</tbody>
-  </table></div>`;
-
-  box.innerHTML = calendario + `<div class="ff-group">
-    <div class="ff-group-h">Prospetto per dipendente<span class="src">${anno}</span></div>
-    <p class="ff-group-d">Le ore della griglia di <b>Presenze e ore</b> contro l'orario programmato.
-      Ferie e permessi contano verso l'orario, non sono un debito di ore.
-      Fra <b>${OR_MIN}</b> e <b>${OR_MAX}</b> ore medie non si paga e non si defalca: il saldo resta
-      in banca. Oltre le <b>${OR_MAX}</b> le ore si pagano come straordinario, sotto le <b>${OR_MIN}</b>
-      si tolgono dalla busta. Clic su una riga per il prospetto mese per mese.</p>
-    ${tabella}
-  </div>` + orBanca(righe, anno) + orRiposi(righe, anno);
-};
-
-/* il prospetto mese per mese di un dipendente */
-function orDettaglio(d, p){
-  const bo = FF.bancaOre(d.id, p.anno, p);
-  /* l'ultimo mese di ogni periodo di compensazione: lì il conto si chiude */
-  const fine = {};
-  if (bo) bo.periodi.forEach(q => fine[q.a] = q);
-  const banca = m => {
-    if (!bo) return "";
-    const q = fine[m.i];
-    return `<td class="n ${bo.banca[m.i] < -0.004 ? "neg" : bo.banca[m.i] > 0.004 ? "pos" : "mu"}">${
-      m.dati || bo.banca[m.i] ? orMin(bo.banca[m.i] || 0, true) : "·"}${q
-        ? `<small class="mu">fine ${q.et}${q.liquida > 0.004
-            ? " · " + boH(q.liquida) + " h da liquidare" : ""}</small>` : ""}</td>`;
-  };
-  const righe = p.mesi.map(m => {
-    if (!m.dati) return `<tr class="mu"><td>${OR_MESI[m.i]}</td>
-      <td class="n">${orMin(m.prog)}</td><td class="n">·</td><td class="n">·</td>
-      <td class="n">·</td><td class="n">${orMin(m.prog_, true)}</td>${banca(m)}</tr>`;
-    return `<tr${m.oltreLegge ? ' class="or-oltre"' : ""}>
-      <td>${OR_MESI[m.i]}${m.oltreLegge
-        ? ` <span class="or-tag ko">oltre le ${OR_LEGGE} h</span>` : ""}</td>
-      <td class="n">${orMin(m.prog)}</td>
-      <td class="n">${orMin(m.eff)}${m.giust > 0.004
-        ? ` <small class="mu">+${orMin(m.giust)}</small>` : ""}</td>
-      <td class="n ${m.saldo < -0.004 ? "neg" : m.saldo > 0.004 ? "pos" : "mu"}">${orMin(m.saldo, true)}</td>
-      <td class="n">${m.stra > 0.004 ? orMin(m.stra) : "—"}</td>
-      <td class="n"><b>${orMin(m.prog_, true)}</b></td>${banca(m)}</tr>`;
   }).join("");
 
-  const esito = p.stra > 0.004
-    ? `<b>${orMinT(p.stra)} di straordinario da pagare.</b> <span>Sono le ore che hanno superato
-       le ${OR_MAX} ore medie nel mese in cui sono state fatte: oltre quella soglia non si possono
-       mettere in banca.</span>`
-    : p.daDefalcare > 0.004
-      ? `<b>${orMinT(p.daDefalcare)} da defalcare dalla busta.</b> <span>La media è di
-         ${orMinT(p.media)} a settimana, sotto le ${OR_MIN} ore${p.completo ? "" :
-         ", e l'anno non è ancora finito: finché ci sono mesi da fare può ancora risalire"}.</span>`
-      : `<b>Niente da pagare e niente da togliere.</b> <span>La media è di ${orMinT(p.media)} a
-         settimana, dentro la fascia ${OR_MIN}–${OR_MAX}: il saldo di ${orMinT(p.saldo)}
-         ${p.saldo > 0 ? "resta in banca" : "si recupera"} nei mesi che restano.</span>`;
-
-  return `<div class="or-det-in">
-    <div class="ff-quadra ${p.stra > 0.004 || p.daDefalcare > 0.004 ? "ko" : "ok"}">${esito}</div>
-    <div class="ff-shared-t" style="margin-top:10px"><table class="or-mesi">
-      <thead><tr><th>Mese</th><th class="n">Orario programmato</th><th class="n">Ore effettive</th>
-        <th class="n">Saldo multiperiodale</th><th class="n">Straordinario</th>
-        <th class="n">Saldo progressivo</th>${bo
-          ? '<th class="n" title="Il conto della banca ore, che riparte a ogni periodo di compensazione">Banca ore</th>' : ""}</tr></thead>
-      <tbody>${righe}</tbody>
-      <tfoot><tr><td><b>${p.anno}</b></td><td class="n">${orMin(p.prog)}</td>
-        <td class="n">${orMin(p.lav)}</td>
-        <td class="n ${p.saldo < 0 ? "neg" : "pos"}">${orMin(p.saldo, true)}</td>
-        <td class="n">${p.stra > 0.004 ? orMin(p.stra) : "—"}</td>
-        <td class="n"><b>${orMin(p.saldo, true)}</b></td>${bo
-          ? `<td class="n ${bo.saldo < -0.004 ? "neg" : bo.saldo > 0.004 ? "pos" : "mu"}"><b>${
-              orMin(bo.saldo, true)}</b></td>` : ""}</tr></tfoot>
-    </table></div>
-  </div>`;
-}
-
-/* il riposo di 11 ore, per tutti */
-function orRiposi(righe, anno){
-  const tutti = righe.map(({ d }) => ({ d, r:FF.riposiCorti(d.id, anno) })).filter(x => x.r);
-  const conOrari = tutti.filter(x => x.r.orari);
-  if (!conOrari.length){
-    return `<div class="ff-group">
-      <div class="ff-group-h">Riposo di 11 ore<span class="src">${anno}</span></div>
-      <p class="ff-group-d">Fra la fine di una giornata e l'inizio della successiva devono passare
-        <b>${OR_RIPOSO} ore</b>. Per controllarlo servono gli orari di entrata e uscita: le presenze
-        scritte a mano, o prese dagli interventi, hanno solo le ore totali. Carica un
-        <b>foglio presenze</b> con le colonne <b>Inizio</b> e <b>Fine</b> e il controllo compare qui.</p>
-    </div>`;
-  }
-  const corti = [];
-  conOrari.forEach(({ d, r }) => r.corti.forEach(c => corti.push({ d, c })));
-  corti.sort((a, b) => a.c.da.t - b.c.da.t);
-  const gg = (x) => String(x.g).padStart(2, "0") + "/" + x.k.slice(5) + "/" + x.k.slice(0, 4);
-  const hhmm = m => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
-  return `<div class="ff-group">
-    <div class="ff-group-h">Riposo di 11 ore<span class="src">${anno}</span></div>
-    <p class="ff-group-d">Fra l'ultima uscita di un giorno e la prima entrata del giorno dopo devono
-      passare <b>${OR_RIPOSO} ore</b>. Controllate le giornate di
-      ${conOrari.map(x => x.d.nome).join(", ")}, dove il foglio presenze porta gli orari.</p>
-    ${!corti.length
-      ? `<div class="ff-quadra ok"><b>Nessun riposo sotto le ${OR_RIPOSO} ore.</b>
-         <span>Tutte le giornate consecutive con gli orari rispettano l'intervallo.</span></div>`
-      : `<div class="ff-quadra ko"><b>${corti.length} ${corti.length === 1
-           ? "riposo è sotto" : "riposi sono sotto"} le ${OR_RIPOSO} ore.</b>
-         <span>Qui sotto le giornate: fra parentesi quanto è durato l'intervallo.</span></div>
-         <div class="ff-shared-t tall" style="margin-top:10px"><table>
-         <thead><tr><th>Dipendente</th><th>Dalla sera</th><th>Alla mattina</th>
-           <th class="n">Riposo</th></tr></thead><tbody>${
-        corti.slice(0, 60).map(({ d, c }) => `<tr>
-          <td>${d.nome}</td><td>${gg(c.da)} alle ${hhmm(c.da.out)}</td>
-          <td>${gg(c.a)} alle ${hhmm(c.a.in)}</td>
-          <td class="n neg">${orMin(c.ore)}</td></tr>`).join("")}</tbody></table></div>`}
-  </div>`;
-}
+  box.innerHTML = sezioni;
+};
 
 /* =========================================================================
    CARICAMENTO ELENCO INTERVENTI
@@ -19575,6 +18965,26 @@ window.FFI = {
   mesiDiAnno: mesiDiAnno, costiOf: costiOf,
   accInit: accInit, accFissiAz: accFissiAz, accVarAzMonth: accVarAzMonth,
   empSigsOf: empSigsOf, prep: prep, pairScore: pairScore, normc: normc,
+  /* i costi accessori spalmati: servono alla tabella «Costi accessori per
+     dipendente», che sta nella shell e non dentro questo modulo */
+  accessoriDip(){
+    accInit();
+    const out = {};
+    ["A", "B"].forEach(az => {
+      const sigs = empSigsOf(az), n = sigs.length;
+      /* il nome per esteso sta nelle righe degli interventi: la sigla da
+         sola («Sabino») in una tabella di costi non dice abbastanza */
+      const perEsteso = {};
+      getRows().forEach(r => { if (r.sig && r.op && !perEsteso[r.sig]) perEsteso[r.sig] = r.op; });
+      out[az] = { n, sigs: sigs.map(sg => ({ sig:sg, nome:perEsteso[sg] || dispName(sg) })),
+        fissi: accFissiAz(az).map(v => ({ nome:v.nome, val:Number(v.val) || 0 })),
+        variabili: (accVarAzMonth(az) || []).map(v => ({ nome:v.nome, val:Number(v.val) || 0 })),
+        totFix: accFixTotAz(az), totVar: accVarTotAz(az),
+        quotaFix: n ? accFixTotAz(az) / n : 0,
+        quotaVar: n ? accVarTotAz(az) / n : 0 };
+    });
+    return out;
+  },
   renderVoci: function(){ pigro("voci"); },
   rinfrescaArea: rinfrescaArea,
   addListino: addListino, setAlias: setAlias, resolved: resolved,
