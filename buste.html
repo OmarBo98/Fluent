@@ -1495,6 +1495,55 @@ button{font-family:inherit}
   display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .ff-per:empty{display:none}
 .ff-per>*{margin:0!important}
+
+/* La barra del periodo è una barra, non una pagina: serve a dire che mese
+   si sta guardando e a cambiarlo, e deve stare in una riga sola.
+   Prima il selettore del mese arrivava qui vestito da scheda — bordo,
+   sfondo, le etichette ANNO e MESE impilate SOPRA le due tendine — e con
+   la riga della settimana accanto mangiava 107 pixel in cima a ogni
+   pagina: più di quanti ne occupi il titolo della pagina stessa.
+   Qui la scheda si spoglia e tutto si allinea sulla stessa riga. Le
+   etichette restano, ma di fianco: costano larghezza, che ce n'è, e non
+   più altezza, che non ce n'è. */
+.ff-per{padding-bottom:0}
+.ff-per .ff-perbox .mselect{margin:0;padding:0;border:0;background:none;
+  border-radius:0;align-items:center;gap:10px}
+.ff-per .ff-perbox .mselect .field2{flex-direction:row;align-items:center;gap:6px}
+.ff-per .ff-perbox .mselect label{font-size:9.5px;letter-spacing:.1em}
+/* La tendina si allarga sull'opzione più lunga, e le opzioni dei mesi non
+   ancora iniziati portano dietro « · da iniziare»: senza un tetto, undici
+   parole invisibili decidono quanto è larga la casella. Nell'elenco
+   aperto si leggono per intero lo stesso. */
+.ff-per .ff-perbox .mselect select{font-size:13px;padding:4px 9px;border-radius:7px;
+  min-width:0;max-width:150px}
+.ff-per .ff-perbox .mselect .mtag{margin-left:4px;font-size:10.5px}
+/* Dove finisce il mese e comincia la settimana. Il filetto sta sulla
+   riga della settimana e non sul contenitore: il contenitore c'è sempre
+   (le due barre dentro si nascondono con una classe, non spariscono dal
+   documento) e lascerebbe un trattino sospeso su ogni pagina che la
+   settimana non la mostra. */
+.ff-per .mI .perbar.week{border-left:1px solid var(--s-line);padding-left:16px;margin-left:4px}
+/* La riga della settimana: stessa altezza delle tendine, niente cornice
+   propria — dentro la barra non è una sezione a sé.
+   Il prefisso `.mI` non è decorativo: le regole di Analisi interventi
+   hanno la stessa specificità e stanno più in basso nel file, quindi
+   senza quella classe in più vincerebbero loro e qui non cambierebbe
+   niente. */
+.ff-per .mI .perbar.week{border-top:0;background:none}
+.ff-per .mI .perbar{position:static;background:none;border-bottom:0;backdrop-filter:none}
+.ff-per .mI .perbar .wrap{padding:0;gap:8px}
+.ff-per .mI .perbar .plab{font-size:9.5px;letter-spacing:.1em}
+.ff-per .mI .perbar .chip{padding:4px 9px;font-size:12px;border-radius:7px}
+.ff-per .mI .wk-input input[type=date]{font-size:12px;padding:3px 8px}
+.ff-per .mI .wk-input .chip{padding:3px 8px;font-size:13px}
+.ff-per .mI .wkpick{gap:7px}
+.ff-per .mI .wk-cur{font-size:11.5px}
+@media(max-width:900px){
+  /* stretti, le etichette sono il primo sacrificio: le tendine si leggono da sole */
+  .ff-per .ff-perbox .mselect label{display:none}
+  .ff-per .ff-perbox .mselect .mtag{display:none}
+  .ff-per .mI .perbar .plab{display:none}
+}
 /* che periodo è, accanto alle due tendine: lo diceva la riga sotto le
    vecchie pastiglie di Analisi interventi, tolte perché il mese ora si
    sceglie da un posto solo */
