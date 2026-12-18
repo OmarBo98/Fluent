@@ -2957,7 +2957,14 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 .mI .gi li{display:flex;align-items:baseline;gap:9px;padding:5px 0;font-size:12.5px;
   border-top:1px solid var(--line)}
 .mI .gi li:first-child{border-top:0}
+/* l'ora sta in testa alla riga, a larghezza fissa: così le righe si
+   incolonnano e la giornata si legge come un orario ferroviario */
+.mI .gi-ora{font-family:var(--mono);font-size:11px;color:var(--ink-500);
+  min-width:94px;flex:0 0 auto;letter-spacing:-.01em}
+.mI .gi-ora.calc{color:var(--ink-400)}
 .mI .gi-cli{color:var(--ink-800);font-weight:500}
+.mI .gi-no{margin:9px 0 0;padding-top:8px;border-top:1px dashed var(--line);
+  font-size:11.5px;color:var(--ink-400);line-height:1.5}
 .mI .gi-min{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--ink-500);
   white-space:nowrap}
 .mI .gi-min i{color:var(--ink-300);font-style:normal}
@@ -17438,6 +17445,41 @@ function parseDate(v){
   if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1]);}
   const d=new Date(s);return isNaN(d)?null:d;
 }
+/* L'ora di una cella, in minuti da mezzanotte, o null.
+   Il gestionale la può scrivere in tre modi e li accetta tutti:
+   · una cella data-e-ora, che con cellDates:true arriva come Date;
+   · un numero, che in Excel è la frazione di giornata (0,5 = mezzogiorno);
+   · del testo, "8:30", "08.30", "0830".
+   Mezzanotte esatta conta come «non c'è»: nessun intervento comincia alle
+   00:00, e una colonna di sole date dà esattamente quel valore su ogni
+   riga. Meglio non mostrare niente che mostrare un orario finto. */
+function oraDi(v){
+  if(v instanceof Date && !isNaN(v)){
+    const m=v.getHours()*60+v.getMinutes();
+    return m>0?m:null;
+  }
+  if(typeof v==="number" && isFinite(v)){
+    const f=v-Math.floor(v);                 // la parte dopo la virgola è l'ora
+    const m=Math.round(f*24*60);
+    return (m>0&&m<1440)?m:null;
+  }
+  const t=String(v==null?"":v).trim();
+  if(!t) return null;
+  let g=t.match(/(\d{1,2})[:.](\d{2})/);
+  if(!g){ g=t.match(/^(\d{1,2})(\d{2})$/); }          // "0830"
+  if(!g) return null;
+  const h=+g[1], mi=+g[2];
+  if(h>23||mi>59) return null;
+  const m=h*60+mi;
+  return m>0?m:null;
+}
+/* i minuti da mezzanotte rimessi a orologio */
+function oraTxt(m){
+  if(m==null) return "";
+  const x=((Math.round(m)%1440)+1440)%1440;
+  return String(Math.floor(x/60)).padStart(2,"0")+":"+String(x%60).padStart(2,"0");
+}
+
 function findCol(headers,...cands){
   const low=headers.map(h=>norm(h).toLowerCase());
   for(const c of cands){const i=low.indexOf(c.toLowerCase());if(i>=0)return headers[i];}
@@ -17598,6 +17640,11 @@ function extractRows(json){
   const cDur=findCol(headers,"durata-minuti","durata minuti","durata");
   const cData=findCol(headers,"data esecuzione","data");
   const cId=findCol(headers,"id");
+  /* L'orario non c'era mai stato letto. Può stare in una colonna sua, con
+     nomi che cambiano da gestionale a gestionale, oppure dentro la cella
+     della data quando è una data-e-ora. Si guarda in tutti e due i posti. */
+  const cIni=findCol(headers,"ora inizio","orario inizio","ora di inizio","dalle","inizio","ora");
+  const cFin=findCol(headers,"ora fine","orario fine","ora di fine","alle","fine");
   if(!cOp||!cCli||cDur==null||!cData) return [];
   const out=[];
   json.forEach((r,i)=>{
@@ -17607,6 +17654,10 @@ function extractRows(json){
     const cliente=norm(r[cCli])||"(n/d)";
     const id=String(r[cId]!=null&&r[cId]!==""?r[cId]:op+"|"+d.getTime()+"|"+i);
     const mans=mansioneDi(cliente);
+    /* prima la colonna dedicata, poi l'ora dentro la data: se il gestionale
+       dà tutte e due vince quella scritta apposta */
+    const ini=(cIni?oraDi(r[cIni]):null) ?? oraDi(r[cData]);
+    const fin=cFin?oraDi(r[cFin]):null;
     const comune={
       base:id, cliente, mansione:mans, interno:!!mans,
       durRaw:isNaN(durRaw)?0:durRaw,
@@ -17614,6 +17665,8 @@ function extractRows(json){
       dayKey:d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()),
       weekday:d.getDay()
     };
+    if(ini!=null) comune.ini=ini;
+    if(fin!=null) comune.fin=fin;
     out.push(Object.assign({id,op,sig:sig(op)},comune));
     /* quando si va in due, il gestionale scrive tutti i presenti nella
        colonna "operatori", separati da una barra. Il primo e' il
@@ -18405,11 +18458,37 @@ function apriGiornata(sig, dk){
   renderPivotInto(d, "#tblPivot");
 }
 
-/* i lavori di quel dipendente in quel giorno, nell'ordine del file:
-   il gestionale non esporta l'ora, quindi l'ordine in cui li ha scritti è
-   l'unica sequenza che abbiamo — ed è quasi sempre quella vera */
+/* I lavori di quel dipendente in quel giorno.
+   Dove il file porta l'ora si mettono in fila per ora, che è l'ordine vero;
+   dove non la porta resta quello del file, che è l'unica sequenza che
+   abbiamo — e di solito è la stessa. Le righe senza ora vanno in fondo
+   invece di mescolarsi a caso fra quelle con l'ora. */
 function lavoriDi(sig, dk){
-  return getRows().filter(r => r.sig === sig && r.dayKey === dk);
+  const r = getRows().filter(x => x.sig === sig && x.dayKey === dk);
+  if (!r.some(x => x.ini != null)) return r;
+  return r.map((x, i) => [x, i]).sort((a, b) => {
+    const A = a[0].ini, B = b[0].ini;
+    if (A == null && B == null) return a[1] - b[1];
+    if (A == null) return 1;
+    if (B == null) return -1;
+    return A - B || a[1] - b[1];
+  }).map(x => x[0]);
+}
+
+/* L'orario di una riga: «08:30 → 10:05».
+   La fine la dà il file quando c'è; se no la fa la durata, che è un conto,
+   non un'ipotesi — ma si distingue lo stesso, perché un intervento
+   interrotto e ripreso finisce più tardi di quanto dicano i suoi minuti. */
+function orarioDi(r){
+  if (r.ini == null && r.fin == null) return "";
+  const min = effMinutes(r) || 0;
+  const calcolata = r.fin == null && r.ini != null && min > 0;
+  const fine = r.fin != null ? r.fin : (calcolata ? r.ini + min : null);
+  if (r.ini == null) return '<span class="gi-ora">\u2192 ' + oraTxt(fine) + "</span>";
+  if (fine == null) return '<span class="gi-ora">' + oraTxt(r.ini) + "</span>";
+  return '<span class="gi-ora' + (calcolata ? " calc" : "") + '"' +
+    (calcolata ? ' title="Fine calcolata: inizio più i minuti dell-intervento"' : "") +
+    ">" + oraTxt(r.ini) + " \u2192 " + oraTxt(fine) + "</span>";
 }
 
 /* L'ascoltatore sta su document e non sulla tabella: la tabella si
@@ -18441,15 +18520,25 @@ function rigaDettaglio(sig, dk, colonne){
     if (corr && typeof corr.value === "number" && corr.value !== r.durRaw)
       segni.push('<span class="gi-seg cor" title="Durata corretta a mano: il file diceva ' +
                  fmt(r.durRaw) + ' minuti">corretta</span>');
-    return '<li><span class="gi-cli">' + esc(r.cliente) + "</span>" + segni.join("") +
+    return "<li>" + orarioDi(r) + '<span class="gi-cli">' + esc(r.cliente) + "</span>" +
+           segni.join("") +
            '<span class="gi-min">' + fmt(min) + " min <i>(" + oreMin(min) + ")</i></span></li>";
   }).join("");
+  /* Un file caricato prima di dicembre 2026 l'ora non ce l'ha dentro: era
+     stata letta e buttata. Dirlo, invece di lasciare una colonna vuota
+     senza spiegazione. */
+  const senzaOra = !righe.some(r => r.ini != null || r.fin != null);
+  const nota = senzaOra
+    ? '<p class="gi-no">Questo elenco non ha gli orari: il file da cui viene non li porta, ' +
+      "oppure \u00e8 stato caricato prima che l-app imparasse a leggerli. " +
+      "Ricaricando l-elenco interventi di questo mese compaiono, se il gestionale li esporta.</p>"
+    : "";
   return '<tr class="gi-riga"><td colspan="' + colonne + '"><div class="gi">' +
     '<div class="gi-h"><b>' + esc(nome) + "</b> \u00b7 " + da + "/" + m + "/" + y +
     ' <span class="gi-n">' + righe.length + (righe.length === 1 ? " lavoro" : " lavori") +
     " \u00b7 " + fmt(tot) + " min (" + oreMin(tot) + ")</span>" +
     '<button class="gi-x" data-chiudi="1" title="Chiudi">\u00d7</button></div>' +
-    "<ul>" + voci + "</ul></div></td></tr>";
+    "<ul>" + voci + "</ul>" + nota + "</div></td></tr>";
 }
 function renderPivotInto(d,sel){
   const emps=d.list;
@@ -19688,6 +19777,8 @@ window.FFI = {
      dal nuovo fatturato */
   scadiRoyalties: scadiRoyalties,
   royaltiesMese: royaltiesMese,
+  /* l'ora letta dalle celle e rimessa a orologio: serve ai conti e alle prove */
+  oraDi: oraDi, oraTxt: oraTxt, lavoriDi: lavoriDi,
   state: state, renderAll: renderAll, allRows: allRows, periodRows: periodRows,
   compute: compute, computeRicavi: computeRicavi, anomalies: anomalies,
   estremiGiorni: estremiGiorni,
