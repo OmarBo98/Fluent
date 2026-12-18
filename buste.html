@@ -1349,11 +1349,18 @@ window.conAnteprima = (fn, opz) => FluentUp.avvolgi(fn, opz);
    telefono non si apre più un'app vuota. Ricaricare la pagina dopo aver
    letto da Drive è il modo più onesto di applicare uno stato intero:
    le tabelle aperte si rifanno da capo invece di restare a metà. */
+/* Un file solo per tutte e due le app, ed è voluto.
+   Panoramica andamento e Buste paga sono due facciate dello stesso file e
+   tengono i dati nelle stesse tre chiavi: sul computer condividono anche
+   la memoria del browser, quindi restano sempre d'accordo. Dandogli due
+   file su Drive, invece, ognuna avrebbe spinto la stessa roba in un posto
+   diverso e a ore diverse — e sul telefono, che legge e basta, aprire
+   prima l'una e poi l'altra avrebbe riscritto le stesse chiavi con la
+   fotografia più vecchia delle due. Un dato solo, un file solo. */
 if (window.FluentNuvola) FluentNuvola.init({
-  id: (window.FF_SOLO && FF_SOLO.bp && !FF_SOLO.ric) ? "buste" : "panoramica",
-  nome: window.FF_NOME || "FluentFinance",
-  file: ((window.FF_SOLO && FF_SOLO.bp && !FF_SOLO.ric)
-          ? "Fluent — buste paga" : "Fluent — panoramica") + ".json",
+  id: "finance",
+  nome: "FluentFinance",
+  file: "Fluent — dati.json",
   chiavi: ["fluentfinance_dash_v1", "fluentfinance_analisi_interventi_v3", "fluentfinance_paghe_v1"],
   host: "fnNuvola",
   dopoAver: () => location.reload()
@@ -1920,6 +1927,8 @@ table.imp-file tr.imp-no.futuro:hover td{background:transparent}
 .ff-link{border:0;background:transparent;color:var(--s-em-d);font:inherit;font-size:inherit;
   padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .ff-src-col{font-family:var(--s-mono);font-size:10.5px;color:var(--s-mut2)}
+.ff-nota-acc{font-size:12.5px;color:var(--s-mut);line-height:1.55;margin:10px 0 0;
+  padding-top:10px;border-top:1px dashed var(--s-line)}
 
 /* quota percentuale a barretta */
 .ff-quota{display:inline-block;width:56px;height:5px;border-radius:3px;background:var(--s-card3);
@@ -2928,6 +2937,35 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
 .mI .pivot td .ore{color:var(--ink-400);font-weight:400;font-size:10.5px;white-space:nowrap}
 .mI .pivot tr.rehead td{background:var(--ink-900);color:#fff;font-family:var(--disp);font-weight:600;font-size:11.5px;border-top:2px solid var(--ink-950)}
 .mI .pivot tr.rehead td:first-child{background:var(--ink-900);color:var(--ink-300);text-transform:uppercase;letter-spacing:.03em;font-size:10px}
+
+/* ── la giornata aperta ──
+   Una casella con dentro qualcosa si può aprire: il puntatore lo dice, e
+   quella aperta resta accesa così si sa a chi appartiene l'elenco qui
+   sotto. */
+.mI .pivot td.gi-clic{cursor:pointer}
+.mI .pivot td.gi-clic:hover{background:var(--paper-3)}
+.mI .pivot td.gi-on{background:var(--emerald-50);box-shadow:inset 0 0 0 2px var(--emerald-600)}
+.mI .pivot tr.gi-riga td{background:var(--paper-2);padding:0;border-top:0}
+.mI .gi{padding:12px 16px 14px;border-left:3px solid var(--emerald-600)}
+.mI .gi-h{display:flex;align-items:center;gap:9px;font-family:var(--disp);font-size:13px;
+  color:var(--ink-800);margin-bottom:9px}
+.mI .gi-n{color:var(--ink-400);font-weight:400;font-size:11.5px;font-family:var(--mono)}
+.mI .gi-x{margin-left:auto;border:0;background:none;color:var(--ink-400);font-size:17px;
+  line-height:1;cursor:pointer;padding:0 3px}
+.mI .gi-x:hover{color:var(--ink-800)}
+.mI .gi ul{list-style:none;margin:0;padding:0;display:grid;gap:1px}
+.mI .gi li{display:flex;align-items:baseline;gap:9px;padding:5px 0;font-size:12.5px;
+  border-top:1px solid var(--line)}
+.mI .gi li:first-child{border-top:0}
+.mI .gi-cli{color:var(--ink-800);font-weight:500}
+.mI .gi-min{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--ink-500);
+  white-space:nowrap}
+.mI .gi-min i{color:var(--ink-300);font-style:normal}
+.mI .gi-seg{font-size:9.5px;letter-spacing:.05em;text-transform:uppercase;font-weight:650;
+  padding:1px 6px;border-radius:5px;white-space:nowrap}
+.mI .gi-seg.app{background:var(--paper-3);color:var(--ink-500);border:1px solid var(--line)}
+.mI .gi-seg.int{background:var(--ink-850);color:#fff}
+.mI .gi-seg.cor{background:var(--amber-50);color:var(--amber-600);border:1px solid var(--amber-100)}
 .mI .anom-card{border-left:3px solid var(--amber-600)}
 .mI .anom-row{display:grid;grid-template-columns:1.4fr 1fr .8fr auto auto;gap:14px;align-items:center;padding:13px 0;border-top:1px solid var(--line);font-size:13px}
 .mI .anom-row:first-of-type{border-top:none}
@@ -13369,7 +13407,19 @@ FF.renderAccDip = function(){
     </div>`;
   }).join("");
 
-  box.innerHTML = sezioni;
+  /* Da dove vengono questi numeri.
+     La quota la si legge qui, ma le voci che la compongono si scrivono in
+     «Costi accessori aziendali», che in questa app non c'è: sta in
+     Panoramica andamento. `go()` lo sa già — un'area che questa build non
+     monta finisce in FF.ALTROVE e lui apre l'altra app all'ancora giusta —
+     quindi basta il data-area di sempre e il salto fra le due app non
+     richiede niente di speciale. */
+  const dove = FF.ALTROVE && FF.ALTROVE["cos-acc"] && window.FF_ALTRAPP
+    ? ` in <b>${esc(FF_ALTRAPP.nome)}</b>` : "";
+  box.innerHTML = sezioni + `<p class="ff-nota-acc">Queste quote non si scrivono qui:
+    vengono dalle voci di struttura di ciascuna azienda. Si aggiungono e si
+    correggono${dove} nella pagina
+    <button class="ff-link" data-area="cos-acc">Costi accessori aziendali</button>.</p>`;
 };
 
 /* =========================================================================
@@ -18335,6 +18385,72 @@ function renderGiorni(d){
   $("#tblGiorni").innerHTML=h+"</tbody>";
 }
 function renderPivot(d){ renderPivotInto(d,"#tblPivot"); renderAnomChip(); }
+
+/* =========================================================================
+   LA GIORNATA APERTA
+   La tabella dice quanti minuti e quanti interventi, e si ferma lì: per
+   sapere *che cosa* ha fatto qualcuno il 12 bisognava andare a cercarlo
+   altrove. Cliccando una casella si apre, sotto la riga di quel giorno, il
+   piccolo elenco dei lavori di quella giornata.
+   La casella aperta sta in una variabile, non nel DOM: così un ridisegno
+   della tabella — e ce ne sono a ogni correzione — la ritrova aperta
+   invece di richiuderla sotto le mani di chi la stava leggendo.
+   ========================================================================= */
+let pivotAperta = null;      // {sig, dk} oppure null
+
+function apriGiornata(sig, dk){
+  pivotAperta = (pivotAperta && pivotAperta.sig === sig && pivotAperta.dk === dk)
+    ? null : { sig, dk };
+  const d = compute();
+  renderPivotInto(d, "#tblPivot");
+}
+
+/* i lavori di quel dipendente in quel giorno, nell'ordine del file:
+   il gestionale non esporta l'ora, quindi l'ordine in cui li ha scritti è
+   l'unica sequenza che abbiamo — ed è quasi sempre quella vera */
+function lavoriDi(sig, dk){
+  return getRows().filter(r => r.sig === sig && r.dayKey === dk);
+}
+
+/* L'ascoltatore sta su document e non sulla tabella: la tabella si
+   ridisegna con innerHTML a ogni correzione, e un ascoltatore agganciato a
+   lei morirebbe al primo ridisegno. Lo stesso errore era già costato due
+   funzioni in Produzione. */
+document.addEventListener("click", e => {
+  const tab = e.target.closest && e.target.closest("#tblPivot");
+  if (!tab) return;
+  if (e.target.closest("[data-chiudi]")){ pivotAperta = null; renderPivotInto(compute(), "#tblPivot"); return; }
+  const td = e.target.closest("td[data-gi-sig]");
+  if (td) apriGiornata(td.dataset.giSig, td.dataset.giDk);
+});
+
+function rigaDettaglio(sig, dk, colonne){
+  const righe = lavoriDi(sig, dk);
+  const [y, m, da] = dk.split("-");
+  const nome = dispName(sig);
+  if (!righe.length) return "";
+  const tot = righe.reduce((a, r) => a + (effMinutes(r) || 0), 0);
+  const voci = righe.map(r => {
+    const min = effMinutes(r) || 0;
+    const corr = state.settings.corrections[r.base || r.id];
+    const segni = [];
+    /* chi era in appoggio non ha aggiunto un intervento: era sullo stesso.
+       Dirlo qui evita di contare due volte leggendo l'elenco */
+    if (r.app) segni.push('<span class="gi-seg app" title="Era in appoggio: l-intervento è di un collega">appoggio</span>');
+    if (r.interno) segni.push('<span class="gi-seg int">' + esc(r.mansione || "lavoro interno") + "</span>");
+    if (corr && typeof corr.value === "number" && corr.value !== r.durRaw)
+      segni.push('<span class="gi-seg cor" title="Durata corretta a mano: il file diceva ' +
+                 fmt(r.durRaw) + ' minuti">corretta</span>');
+    return '<li><span class="gi-cli">' + esc(r.cliente) + "</span>" + segni.join("") +
+           '<span class="gi-min">' + fmt(min) + " min <i>(" + oreMin(min) + ")</i></span></li>";
+  }).join("");
+  return '<tr class="gi-riga"><td colspan="' + colonne + '"><div class="gi">' +
+    '<div class="gi-h"><b>' + esc(nome) + "</b> \u00b7 " + da + "/" + m + "/" + y +
+    ' <span class="gi-n">' + righe.length + (righe.length === 1 ? " lavoro" : " lavori") +
+    " \u00b7 " + fmt(tot) + " min (" + oreMin(tot) + ")</span>" +
+    '<button class="gi-x" data-chiudi="1" title="Chiudi">\u00d7</button></div>' +
+    "<ul>" + voci + "</ul></div></td></tr>";
+}
 function renderPivotInto(d,sel){
   const emps=d.list;
   let h='<thead><tr><th>Data</th>'+emps.map(e=>'<th class="num">'+esc(shortName(e.name))+"</th>").join("")+"</tr></thead><tbody>";
@@ -18345,9 +18461,16 @@ function renderPivotInto(d,sel){
     h+='<tr'+(we?' class="we"':"")+"><td>"+da+"/"+m+"/"+y+(we?" ·":"")+"</td>"+emps.map(e=>{
       const v=e.perDay[dk], n=e.cntDay[dk];
       if(!n) return '<td class="num">·</td>';
-      return '<td class="num'+(hasCorrectionOnDay(e.sig,dk)?" cell-corr":"")+'">'+fmt(v)+
+      const apr = pivotAperta && pivotAperta.sig===e.sig && pivotAperta.dk===dk;
+      return '<td class="num gi-clic'+(hasCorrectionOnDay(e.sig,dk)?" cell-corr":"")+
+        (apr?" gi-on":"")+'" data-gi-sig="'+esc(e.sig)+'" data-gi-dk="'+dk+
+        '" title="Vedi i lavori di questa giornata">'+fmt(v)+
         ' <span class="ore">('+oreMin(v)+")</span>"+'<span class="cnt">'+n+" int.</span></td>";
     }).join("")+"</tr>";
+    /* il dettaglio va sotto la riga del suo giorno, non in fondo alla
+       tabella: così si legge accanto ai numeri che lo hanno fatto aprire */
+    if (pivotAperta && pivotAperta.dk === dk)
+      h += rigaDettaglio(pivotAperta.sig, dk, emps.length + 1);
   });
   const cell=v=>'<td class="num">'+fmt(v)+' <span class="ore">('+oreMin(v)+")</span></td>";
   // ripeti i nomi dei dipendenti prima dei totali (così restano visibili scorrendo)
