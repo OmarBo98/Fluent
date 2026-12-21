@@ -998,6 +998,21 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
    per un riquadro dove trascinare un file, non per una tabella di numeri
    su cui si decide. Fuori dallo scope .up-card non cambia niente. */
 .up-card:has(> div[id^="body-"]:not(:empty)){grid-column:1/-1}
+/* cosa manca: una riga, non una griglia da interpretare */
+.manca{font-size:11.5px;line-height:1.5;margin:10px 0 2px;padding:7px 10px;border-radius:9px;
+  background:#fdf3e4;color:#8a5a12;border:1px solid #f0dcbc}
+.manca b{font-weight:650}
+.manca.ok{background:#e7f4ef;color:#076b50;border-color:#bfe0d5}
+.manca.vuoto{background:var(--ink-50);color:var(--ink-400);border-color:var(--line)}
+/* l'anno a settimane: una casella per settimana, i mesi scritti sopra */
+.copw{display:flex;gap:2px;margin-top:12px;align-items:flex-end;min-width:0}
+.copw .cw{flex:1 1 0;min-width:0;height:26px;border-radius:3px;position:relative;
+  background:var(--ink-100);border:1px solid transparent;cursor:help}
+.copw .cw.on{background:var(--emerald-200);border-color:var(--emerald-400)}
+.copw .cw.no{background:#f6d9d5;border-color:#eec3bd}
+.copw .cw.fut{background:var(--ink-50)}
+.copw .cw i{position:absolute;top:-13px;left:0;font-style:normal;font-family:var(--mono);
+  font-size:8.5px;color:var(--ink-400);letter-spacing:-.02em;white-space:nowrap}
 .up-card .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;margin-bottom:11px}
 .up-card .ic svg{width:19px;height:19px;stroke:#fff}
 .up-card h4{font-family:var(--disp);font-weight:600;font-size:15px;color:var(--ink-900)}
@@ -1206,6 +1221,7 @@ function migrate(s){
     s[co].accantonamenti.iva=s[co].accantonamenti.iva||{};
     s[co].accantonamenti.tfr=s[co].accantonamenti.tfr||{};
     s[co].weeks=s[co].weeks||{};
+    s[co].giorni=s[co].giorni||{ricavi:{},costiOper:{},buste:{},flussi:{}};
     s[co].strategie=s[co].strategie||{};
   }
   return s;
@@ -1240,18 +1256,31 @@ function sommaVoce(a,b){
    soli sotto i piedi. */
 function recomputeOverrides(co){
   const t={ricavi:{},costiOper:{},buste:{},flussi:{}}, wk={};
+  const gg={ricavi:{},costiOper:{},buste:{},flussi:{}};
   STORE[co].uploads.slice().sort((a,b)=>a.ts-b.ts).forEach(u=>{
     const somma=u.modo==='somma';
     for(const m in u.months)t[u.target][m]=somma?sommaVoce(t[u.target][m],u.months[m]):u.months[m];
     if(u.weeks)for(const k in u.weeks)wk[k]=somma?sommaVoce(wk[k],u.weeks[k]):u.weeks[k];
+    /* i giorni seguono la stessa scelta dei mesi: sostituendo, i giorni
+       dei mesi che questo file tocca vengono prima azzerati */
+    if(u.giorni){
+      if(!somma) for(const g in gg[u.target]){
+        const mi=+g.slice(5,7)-1; if(mi in u.months) delete gg[u.target][g];
+      }
+      for(const g in u.giorni)
+        gg[u.target][g]=Math.round(((somma?(gg[u.target][g]||0):0)+u.giorni[g])*100)/100;
+    }
   });
+  STORE[co].giorni=gg;
   STORE[co].ricavi=t.ricavi;STORE[co].costiOper=t.costiOper;STORE[co].buste=t.buste;STORE[co].flussi=t.flussi;STORE[co].weeks=wk;
 }
 const ultimoFile={};
-function addUpload(co,kind,target,filename,months,weeks,modo){
+function addUpload(co,kind,target,filename,months,weeks,modo,giorni,periodo){
   inArchivio(kind, ultimoFile[kind], months);
   const rec={id:uid(),kind,target,filename,ts:Date.now(),months,modo:modo||'sostituisci'};
   if(weeks&&Object.keys(weeks).length)rec.weeks=weeks;
+  if(giorni&&Object.keys(giorni).length)rec.giorni=giorni;
+  if(periodo&&periodo.dal)rec.periodo=periodo;
   STORE[co].uploads.push(rec);
   recomputeOverrides(co);saveStore();
 }
@@ -1324,6 +1353,76 @@ function isoWeekStart(year,week){
   return mon;
 }
 const MESI_AB=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
+
+/* ---------- che cosa copre un file ----------
+   Le settimane coperte si prendono dal **periodo che il file dichiara**
+   (la prima e l'ultima data che contiene), non dalle date delle singole
+   fatture. Sono due domande diverse e la differenza conta: se in una
+   settimana non e' stata emessa nessuna fattura, quella settimana e'
+   coperta lo stesso — l'hai scaricata, e la risposta e' «zero», non
+   «manca». Guardando solo le date delle fatture sembrerebbe un buco. */
+function giorniTra(dal,al){
+  const out=[]; if(!dal||!al) return out;
+  const a=new Date(dal+'T00:00:00Z'), b=new Date(al+'T00:00:00Z');
+  for(let d=new Date(a); d<=b; d.setUTCDate(d.getUTCDate()+1))
+    out.push(d.toISOString().slice(0,10));
+  return out;
+}
+function settimaneTra(dal,al){
+  const w=new Set();
+  giorniTra(dal,al).forEach(g=>{
+    const d=new Date(g+'T00:00:00Z');
+    w.add(isoWeekKey(new Date(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate())));
+  });
+  return w;
+}
+/* le settimane che i file di quel riquadro coprono, tutte insieme */
+function settimaneCoperte(co,target){
+  const w=new Set();
+  (STORE[co].uploads||[]).forEach(u=>{
+    if(u.target!==target||!u.periodo) return;
+    settimaneTra(u.periodo.dal,u.periodo.al).forEach(k=>w.add(k));
+  });
+  return w;
+}
+/* tutte le settimane ISO di un anno */
+function settimaneAnno(anno){
+  const out=[];
+  for(let n=1;n<=53;n++){
+    const k=anno+'-W'+String(n).padStart(2,'0');
+    const s=isoWeekStart(anno,n);
+    if(n===53 && s.getUTCFullYear()!==anno) break;   // non tutti gli anni ne hanno 53
+    out.push(k);
+  }
+  return out;
+}
+/* i buchi, raggruppati in tratti consecutivi: «dal 10 al 23 novembre» si
+   legge, «settimana 46, settimana 47, settimana 48» no */
+function buchiSettimana(co,target,anno,finoA){
+  const cop=settimaneCoperte(co,target);
+  const oggi=finoA||(window.FF_OGGI?new Date(FF_OGGI):new Date());
+  const tutte=settimaneAnno(anno).filter(k=>{
+    const [y,n]=k.split('-W').map(Number);
+    const fine=isoWeekStart(y,n); fine.setUTCDate(fine.getUTCDate()+6);
+    return fine<=oggi;                 // le settimane non ancora finite non mancano
+  });
+  const mancanti=tutte.filter(k=>!cop.has(k));
+  const tratti=[];
+  mancanti.forEach(k=>{
+    const ult=tratti[tratti.length-1];
+    const [y,n]=k.split('-W').map(Number);
+    if(ult && ult.fineN===n-1 && ult.y===y) { ult.fineN=n; ult.fine=k; }
+    else tratti.push({y, iniN:n, fineN:n, inizio:k, fine:k});
+  });
+  return {mancanti, tratti, coperte:tutte.filter(k=>cop.has(k)).length, totali:tutte.length};
+}
+function trattoTesto(t){
+  const a=isoWeekStart(t.y,t.iniN);
+  const b=isoWeekStart(t.y,t.fineN); b.setUTCDate(b.getUTCDate()+6);
+  const g=d=>d.getUTCDate(), m=d=>MESI_AB[d.getUTCMonth()];
+  return m(a)===m(b) ? `dal ${g(a)} al ${g(b)} ${m(b)}`
+                     : `dal ${g(a)} ${m(a)} al ${g(b)} ${m(b)}`;
+}
 function weekLabel(key){
   const [y,w]=key.split('-W').map(Number);
   const s=isoWeekStart(y,w), e=new Date(s); e.setUTCDate(s.getUTCDate()+6);
@@ -1374,7 +1473,7 @@ function getCassa(co){
 }
 function uploadedCount(co){const ov=STORE[co];const s=new Set();['ricavi','costiOper','buste','flussi'].forEach(k=>Object.keys(ov[k]).forEach(m=>s.add(k+m)));return s.size;}
 
-let state={co:'sanitech',view:'panoramica',toggles:{},mode:{ricavi:'chart',costi:'chart',cassa:'chart'},cassaGran:'mese',monMode:'sintesi'};
+let state={co:'sanitech',view:'panoramica',toggles:{},mode:{ricavi:'chart',costi:'chart',cassa:'chart'},cassaGran:'mese',gran:{ricavi:'mese',costi:'mese'},monMode:'sintesi'};
 let PARSE={emesse:null,ricevute:null,buste:null,flussi:null};
 let EDITING=null;
 let IMPORT_PENDING=null;
@@ -1602,14 +1701,67 @@ function viewPanoramica(d,cons){
   <div class="panel"><div class="panel-head"><div><h3>Utile per anno</h3><p>Ricavi − costi totali (operativi + buste), anni con dati completi</p></div></div><div id="utileA"></div><div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Il 2026 è il valore <b>previsto</b>; gli altri anni sono consuntivi a bilancio.</div></div>`;
 }
 function setMonMode(m){state.monMode=m;render();}
+/* La settimana per ricavi e costi.
+   La Cassa ce l\u2019aveva gi\u00e0 perche\u0301 l\u2019estratto conto portava le date dentro;
+   ricavi e costi no, perche\u0301 le date delle fatture venivano buttate via.
+   Ora che restano, la vista \u00e8 la stessa. Una settimana coperta ma senza
+   fatture vale **zero**, non \u00ab\u2014\u00bb: \u00e8 un\u2019informazione, non un buco. */
+function settimaneDi(target){
+  const gg=(STORE[state.co].giorni||{})[target]||{};
+  const cop=settimaneCoperte(state.co,target);
+  if(!cop.size) return [];
+  return settimaneAnno(YEAR).filter(k=>cop.has(k)).map(k=>{
+    const [y,n]=k.split('-W').map(Number);
+    const a=isoWeekStart(y,n), b=new Date(a); b.setUTCDate(a.getUTCDate()+6);
+    let v=0;
+    giorniTra(a.toISOString().slice(0,10), b.toISOString().slice(0,10)).forEach(g=>{v+=gg[g]||0;});
+    const L=weekLabel(k);
+    return {key:k, num:L.num, label:L.range, val:Math.round(v*100)/100};
+  });
+}
+function vistaSettimane(target, titolo){
+  const w=settimaneDi(target);
+  if(!w.length) return `<div class="panel"><div class="empty"><div class="ic" style="background:var(--ink-100)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--ink-400)" stroke-width="1.8" style="width:22px;height:22px"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></div>
+      <h3>Nessun dato a settimane</h3>
+      <p>Le settimane si vedono per i file letti da qui in avanti: quelli caricati prima
+      non portavano con se\u0301 le date delle singole fatture. Ricarica un file dalla scheda
+      <b>Aggiornamento</b> e comparir\u00e0 qui.</p>
+      <button class="btn btn-primary" onclick="goView('aggiornamento')">Vai in Aggiornamento \u2192</button></div></div>`;
+  const tot=w.reduce((a,x)=>a+x.val,0), med=tot/w.length;
+  const righe=w.map(x=>`<tr><td><b>s${x.num}</b> <span style="color:var(--ink-400)">${x.label}</span></td><td class="r">${eur(x.val)}</td>
+    <td class="r" style="color:${x.val>=med?'#047857':'var(--ink-400)'}">${x.val?((x.val/med-1)*100).toFixed(0).replace('-','\u2212')+'%':'\u2014'}</td></tr>`).join('');
+  q(()=>drawBars('wk-'+target,{bars:w.map(x=>({label:'s'+x.num,value:x.val,
+    color:x.val>=med?'#059669':'#94a3b8'}))}));
+  return `<div class="panel">
+    <div class="panel-head"><div><h3>${titolo} per settimana</h3>
+      <p>${w.length} settimane coperte \u00b7 media ${eur(med)}</p></div></div>
+    <div id="wk-${target}"></div>
+    <table class="dtable"><thead><tr><th>Settimana</th><th class="r">Importo</th>
+      <th class="r">sulla media</th></tr></thead><tbody>${righe}
+      <tr class="tot"><td>Totale</td><td class="r">${eur(tot)}</td><td></td></tr></tbody></table>
+    <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>
+      Compaiono solo le settimane che un file copre. Una settimana coperta senza fatture
+      vale zero: \u00e8 un dato, non un buco.</div></div>`;
+}
+function granDue(sez){
+  const g=state.gran[sez]||'mese';
+  return `<div class="seg"><button class="${g==='mese'?'on':''}" onclick="setGranSez('${sez}','mese')">Mensile</button><button class="${g==='settimana'?'on':''}" onclick="setGranSez('${sez}','settimana')">Settimanale</button></div>`;
+}
+function setGranSez(sez,g){state.gran[sez]=g;render();}
+
 function viewRicavi(d,cons){
+  if(state.gran.ricavi==='settimana')
+    return `<div class="panel-head" style="margin-bottom:10px"><div><h3>Ricavi \u00b7 ${d.short}</h3>
+      <p>Dalle date delle fatture lette</p></div>${granDue('ricavi')}</div>`
+      + vistaSettimane('ricavi','Ricavi');
   const rk='ricMese', isT=state.mode.ricavi==='table';
   if(!isT)q(()=>drawLine(rk,{series:ricaviSeries(d,cons).map(s=>({...s,hidden:isOff(rk,s.key)}))}));
   q(()=>{const bars=d.ricYears.map(y=>({label:y,value:sum(d.ricavi[y]),color:YEAR_COLORS[y]}));bars.push({label:'2026',value:sum(d.ricavi.prev26),color:C_PREV,tag:'previsto'});drawBars('ricAnno',{bars});});
   const tot=sum(d.ricavi.prev26),max=Math.max(...d.ricavi.prev26),maxI=d.ricavi.prev26.indexOf(max),min=Math.min(...d.ricavi.prev26),minI=d.ricavi.prev26.indexOf(min);
   const main=isT?prevRealTable(d.ricavi.prev26,cons.ricavi,true):legendHTML(rk,ricaviSeries(d,cons))+`<div id="${rk}"></div>`;
   return `
-  <div class="panel"><div class="panel-head"><div><h3>Ricavi mese per mese</h3><p>Previsto 2026 e consuntivo reale, mese per mese</p></div>${segHTML('ricavi')}</div>${main}</div>
+  <div class="panel"><div class="panel-head"><div><h3>Ricavi mese per mese</h3><p>Previsto 2026 e consuntivo reale, mese per mese</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${granDue('ricavi')}${segHTML('ricavi')}</div></div>${main}</div>
   <div class="grid cols-2">
     <div class="panel"><div class="panel-head"><div><h3>Ricavi per anno</h3><p>Totale annuo, ${d.ricYears[0]}–2026</p></div></div><div id="ricAnno"></div></div>
     <div class="panel"><div class="panel-head"><div><h3>Profilo del previsionale 2026</h3><p>Distribuzione dei ricavi attesi</p></div></div>
@@ -1622,6 +1774,10 @@ function viewRicavi(d,cons){
   </div>`;
 }
 function viewCosti(d,cons){
+  if(state.gran.costi==='settimana')
+    return `<div class="panel-head" style="margin-bottom:10px"><div><h3>Costi \u00b7 ${d.short}</h3>
+      <p>Dalle date delle fatture ricevute. Le buste non hanno una settimana e restano fuori.</p></div>${granDue('costi')}</div>`
+      + vistaSettimane('costiOper','Costi operativi');
   const ck='costMese', isT=state.mode.costi==='table';
   if(!isT)q(()=>drawLine(ck,{series:costiSeries(d,cons).map(s=>({...s,hidden:isOff(ck,s.key)}))}));
   q(()=>{const bars=d.costYears.map(y=>({label:y,value:sum(d.costiTot[y]),color:YEAR_COLORS[y]}));bars.push({label:'2026',value:sum(d.costiTot.prev26),color:'#1f2937',tag:'previsto'});drawBars('costAnno',{bars});});
@@ -1629,7 +1785,7 @@ function viewCosti(d,cons){
   const oper=sum(d.costiMain.prev26),buste=sum(d.costiBuste.prev26),tot=oper+buste;
   const main=isT?prevRealTable(d.costiTot.prev26,cons.costiTot,false):legendHTML(ck,costiSeries(d,cons))+`<div id="${ck}"></div>`;
   return `
-  <div class="panel"><div class="panel-head"><div><h3>Costi totali mese per mese</h3><p>Operativi + buste paga · previsto 2026 e consuntivo reale</p></div>${segHTML('costi')}</div>${main}</div>
+  <div class="panel"><div class="panel-head"><div><h3>Costi totali mese per mese</h3><p>Operativi + buste paga · previsto 2026 e consuntivo reale</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${granDue('costi')}${segHTML('costi')}</div></div>${main}</div>
   <div class="grid cols-2">
     <div class="panel"><div class="panel-head"><div><h3>Costi per anno</h3><p>Totale annuo, ${d.costYears[0]}–2026</p></div></div><div id="costAnno"></div></div>
     <div class="panel"><div class="panel-head"><div><h3>Composizione previsto 2026</h3><p>Costi operativi vs buste paga, per mese</p></div></div>
@@ -2232,6 +2388,56 @@ function eurCorto(n){
   if(a>=1000)    return (n/1000).toLocaleString('it-IT',{maximumFractionDigits:1})+'k';
   return Math.round(n).toLocaleString('it-IT');
 }
+/* La riga che risponde alla domanda vera.
+   Una griglia si guarda, ma cosa manchi bisogna dedurlo. Qui c\u2019\u00e8 scritto.
+   Le buste restano fuori: un cedolino \u00e8 del mese, non di una settimana. */
+function mancanzeHTML(target){
+  if(target==='buste') return '';
+  const anno=YEAR, b=buchiSettimana(state.co,target,anno);
+  if(!b.totali) return '';
+  if(!b.coperte) return `<div class="manca vuoto">Nessun file letto per il ${anno}: non so ancora quali settimane mancano.</div>`;
+  if(!b.tratti.length)
+    return `<div class="manca ok">Tutte le ${b.totali} settimane del ${anno} fino a oggi sono coperte.</div>`;
+  const quanti=b.mancanti.length;
+  const elenco=b.tratti.slice(0,4).map(trattoTesto).join(' \u00b7 ')
+    + (b.tratti.length>4?` \u00b7 e altri ${b.tratti.length-4} tratti`:'');
+  return `<div class="manca"><b>${quanti===1?'Manca 1 settimana':'Mancano '+quanti+' settimane'}</b>
+    su ${b.totali}: ${elenco}</div>`;
+}
+
+/* L\u2019anno a settimane: cinquantadue caselle in fila, verdi dove un file
+   copre quella settimana. Sopra, il nome del mese dove comincia — se no
+   sono cinquantadue quadretti anonimi e per trovare novembre bisogna
+   contare. Le buste non ce l\u2019hanno: restano ai dodici mesi. */
+function copSettimaneHTML(target){
+  const anno=YEAR, cop=settimaneCoperte(state.co,target);
+  const gg=(STORE[state.co].giorni||{})[target]||{};
+  const oggi=window.FF_OGGI?new Date(FF_OGGI):new Date();
+  /* Niente di caricato: la striscia resta grigia. Cinquantatre caselle
+     rosse su una scheda ancora vuota allarmano e non dicono niente che il
+     messaggio sopra non abbia gia\u0300 detto. */
+  const vuota=!cop.size;
+  let h='<div class="copw">', mesePrec=-1;
+  settimaneAnno(anno).forEach(k=>{
+    const [y,n]=k.split('-W').map(Number);
+    const a=isoWeekStart(y,n), b=new Date(a); b.setUTCDate(a.getUTCDate()+6);
+    const on=cop.has(k), futura=a>oggi;
+    let tot=0; giorniTra(a.toISOString().slice(0,10), b.toISOString().slice(0,10))
+      .forEach(g=>{ tot+=gg[g]||0; });
+    /* Il mese si prende dal luned\u00ec e non dalla domenica, se no la settimana
+       a cavallo di capodanno scrive «gen» in fondo all\u2019anno. E si scrive
+       solo ogni tre mesi: in 227 pixel dodici etichette si accavallano. */
+    const m=a.getUTCMonth();
+    const et=(m!==mesePrec && m%3===0)?MESI_AB[m]:'';
+    mesePrec=m;
+    const L=weekLabel(k);
+    const tit='s'+L.num+' \u00b7 '+L.range+' \u00b7 '+(on?(tot?eur(tot):'coperta, nessun importo'):(futura?'non ancora':'manca'));
+    h+=`<span class="cw ${vuota?'fut':(futura?'fut':(on?'on':'no'))}" title="${tit}">`+
+       `<i>${et}</i></span>`;
+  });
+  return h+'</div>';
+}
+
 function coverHTML(kind){
   const ov=STORE[state.co][kind];
   let h='<div class="cover">';
@@ -2267,6 +2473,7 @@ function viewAggiornamento(d,cons){
     <div class="note" style="margin-top:16px"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>I dati caricati restano salvati nel browser e sostituiscono, per i mesi caricati, i valori del previsionale. Un mese senza caricamento usa il consuntivo già presente nell'Excel (primi ${d.actualMonths} mesi) o resta previsionale.</div>
   </div>`;
 }
+const BERSAGLIO={emesse:'ricavi',ricevute:'costiOper',buste:'buste',flussi:'flussi'};
 function upCard(kind,title,tag,color,icon,desc){
   const accept = kind==='buste' ? '.pdf' : '.xlsx,.xls,.csv';
   const multiple = kind==='buste' ? 'multiple' : '';
@@ -2278,7 +2485,8 @@ function upCard(kind,title,tag,color,icon,desc){
     ${monthSel}
     <div class="drop" id="drop-${kind}"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4l4 4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><b>Trascina qui o clicca</b><small>${kind==='buste'?'uno o più PDF':'file Excel o CSV'}</small><input type="file" id="file-${kind}" accept="${accept}" ${multiple} style="display:none"></div>
     <div id="body-${kind}"></div>
-    ${coverHTML(kind==='emesse'?'ricavi':kind==='ricevute'?'costiOper':'buste')}
+    ${mancanzeHTML(BERSAGLIO[kind])}
+    ${kind==='buste'?coverHTML('buste'):copSettimaneHTML(BERSAGLIO[kind])}
   </div>`;
 }
 function bindUploads(root){
@@ -2426,8 +2634,21 @@ function parseAmount(v){
 }
 function aggregateFatture(p){
   const months=Array(12).fill(0),counts=Array(12).fill(0);let skipped=0,other=0;
-  p.rows.forEach(r=>{const dt=parseDate(r[p.dateIdx]);const a=parseAmount(r[p.amtIdx]);if(dt==null||a==null){skipped++;return;}if(dt.getFullYear()!==YEAR){other++;return;}months[dt.getMonth()]+=a;counts[dt.getMonth()]++;});
-  return {months,counts,skipped,other};
+  /* Il dettaglio per giorno non serve ai totali del mese, ma senza di lui
+     l'app non sa piu' dire quali settimane ha gia' letto — e la data di
+     ogni riga, qui, ce l'abbiamo in mano. Costa qualche centinaio di
+     numeri per file. */
+  const giorni={}; let dal=null, al=null;
+  p.rows.forEach(r=>{
+    const dt=parseDate(r[p.dateIdx]);const a=parseAmount(r[p.amtIdx]);
+    if(dt==null||a==null){skipped++;return;}
+    if(dt.getFullYear()!==YEAR){other++;return;}
+    months[dt.getMonth()]+=a;counts[dt.getMonth()]++;
+    const g=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+    giorni[g]=Math.round(((giorni[g]||0)+a)*100)/100;
+    if(dal===null||g<dal)dal=g; if(al===null||g>al)al=g;
+  });
+  return {months,counts,skipped,other,giorni,periodo:dal?{dal,al}:null};
 }
 function renderFatturePreview(kind){
   const p=PARSE[kind]; const body=document.getElementById('body-'+kind); if(!p||!body)return;
@@ -2450,8 +2671,21 @@ function renderFatturePreview(kind){
     const target=kind==='emesse'?'ricavi':'costiOper';
     const months={}; let n=0;
     body.querySelectorAll('input[data-mi]').forEach(inp=>{const mi=+inp.dataset.mi;const val=inp.value.trim();if(val!==''){months[mi]=Math.round(parseFloat(val)*100)/100;n++;}});
+    /* Se un mese e' stato corretto a mano nell'anteprima, i suoi giorni
+       non tornano piu' con il totale: si riscalano in proporzione, cosi'
+       la vista a settimane e quella a mesi raccontano la stessa cosa.
+       Un mese scritto a mano dove il file non aveva niente resta senza
+       giorni: non c'e' niente da ripartire. */
+    const giorni={};
+    for(const g in agg.giorni){
+      const mi=+g.slice(5,7)-1;
+      if(!(mi in months)) continue;
+      const letto=agg.months[mi];
+      const k=(letto&&Math.abs(months[mi]-letto)>0.01)?months[mi]/letto:1;
+      giorni[g]=Math.round(agg.giorni[g]*k*100)/100;
+    }
     chiediModo(body,state.co,target,months,modo=>{
-      addUpload(state.co,kind,target,p.fname,months,null,modo);
+      addUpload(state.co,kind,target,p.fname,months,null,modo,giorni,agg.periodo);
       PARSE[kind]=null;render();
       const che=kind==='emesse'?'ricavi':'costi operativi';
       const come=modo==='somma'?'sommati a quello che c\u2019era':'al posto di quello che c\u2019era';
@@ -2538,7 +2772,14 @@ function aggregateFlussi(p){
     }
   });
   Object.values(weeks).forEach(w=>{w.in=Math.round(w.in*100)/100;w.out=Math.round(w.out*100)/100;delete w._ts;});
-  return {inn,out,cnt,skipped,noDate,years,weeks};
+  /* il periodo che l'estratto copre, dalla prima all'ultima data */
+  let dal=null, al=null;
+  p.rows.forEach(r=>{
+    const dt=parseDate(r[p.dateIdx]); if(!dt||dt.getFullYear()!==YEAR) return;
+    const g=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+    if(dal===null||g<dal)dal=g; if(al===null||g>al)al=g;
+  });
+  return {inn,out,cnt,skipped,noDate,years,weeks,periodo:dal?{dal,al}:null};
 }
 function renderFlussiPreview(){
   const p=PARSE.flussi,body=document.getElementById('body-flussi');if(!p||!body)return;
@@ -2564,7 +2805,7 @@ function renderFlussiPreview(){
     const months={}; let n=0;
     for(let i=0;i<12;i++){const iIn=body.querySelector(`input[data-fi="in"][data-mi="${i}"]`).value.trim();const iOut=body.querySelector(`input[data-fi="out"][data-mi="${i}"]`).value.trim();if(iIn===''&&iOut==='')continue;months[i]={in:Math.round((parseFloat(iIn)||0)*100)/100,out:Math.round((parseFloat(iOut)||0)*100)/100};n++;}
     chiediModo(body,state.co,'flussi',months,modo=>{
-      addUpload(state.co,'flussi','flussi',p.fname,months,agg.weeks,modo);
+      addUpload(state.co,'flussi','flussi',p.fname,months,agg.weeks,modo,null,agg.periodo);
       PARSE.flussi=null;render();
       const come=modo==='somma'?'sommati a quello che c\u2019era':'al posto di quello che c\u2019era';
       setTimeout(()=>{const b=document.getElementById('body-flussi');if(b)b.innerHTML=`<div class="msg ok">Applicati ${n} mesi alla cassa (e ${Object.keys(agg.weeks).length} settimane), ${come}. Il file è ora in <b>File caricati</b>.</div>`;},30);
