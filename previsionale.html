@@ -981,6 +981,9 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
 .mon-card h4{font-size:12.5px;color:var(--ink-500);font-weight:600;display:flex;align-items:center;gap:7px}
 .mon-card .big{font-family:var(--mono);font-weight:700;font-size:21px;margin-top:8px;color:var(--ink-900);letter-spacing:-.02em}
 .mon-card .cmp{font-size:12px;color:var(--ink-400);margin-top:3px}
+/* il file che si e' sommato invece di sostituire: si vede a colpo d'occhio
+   nell'elenco, se no un mese che non torna non si sa da dove viene */
+.fmonths .mchip.somma{background:#e7f4ef;color:#076b50;border-color:#bfe0d5;font-weight:650}
 .track{height:8px;border-radius:6px;background:var(--ink-100);margin-top:12px;overflow:hidden;position:relative}
 .track > span{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:linear-gradient(90deg,var(--emerald-500),var(--emerald-600))}
 .track.amber > span{background:linear-gradient(90deg,var(--amber-soft),var(--amber))}
@@ -990,6 +993,11 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
 /* ---- upload ---- */
 .up-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;margin-top:6px}
 .up-card{border:1px solid var(--line);border-radius:16px;padding:17px;background:var(--card);box-shadow:var(--shadow-sm);display:flex;flex-direction:column}
+/* La scheda che ha aperto un'anteprima o una domanda si prende tutta la
+   riga. Le quattro schede affiancate stanno in 227 pixel l'una: va bene
+   per un riquadro dove trascinare un file, non per una tabella di numeri
+   su cui si decide. Fuori dallo scope .up-card non cambia niente. */
+.up-card:has(> div[id^="body-"]:not(:empty)){grid-column:1/-1}
 .up-card .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;margin-bottom:11px}
 .up-card .ic svg{width:19px;height:19px;stroke:#fff}
 .up-card h4{font-family:var(--disp);font-weight:600;font-size:15px;color:var(--ink-900)}
@@ -1207,23 +1215,100 @@ function saveStore(){ try{localStorage.setItem(SKEY,JSON.stringify(STORE))}catch
 let STORE=loadStore();
 const hasOv=(o,i)=>Object.prototype.hasOwnProperty.call(o,String(i));
 const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
-/* rebuild flat month overrides from the list of uploaded files (chronological, last wins) */
+/* Somma due voci di un mese o di una settimana.
+   I ricavi, i costi e le buste sono numeri. I flussi e le settimane sono
+   oggetti: entrate, uscite e numero di movimenti si sommano, il **saldo**
+   no — e' una fotografia del conto, non una quantita'. Sommare due saldi
+   darebbe il doppio dei soldi che ci sono. Vale il piu' recente. */
+function sommaVoce(a,b){
+  if(a==null)return b;
+  if(b==null)return a;
+  if(typeof b==='number')return Math.round(((a||0)+b)*100)/100;
+  const r=Object.assign({},a);
+  r.in=Math.round(((a.in||0)+(b.in||0))*100)/100;
+  r.out=Math.round(((a.out||0)+(b.out||0))*100)/100;
+  r.cnt=(a.cnt||0)+(b.cnt||0);
+  if(b.saldo!=null&&(b._ts||0)>=(a._ts||-1)){r.saldo=b.saldo;r._ts=b._ts;}
+  return r;
+}
+
+/* Rifa' i totali dei mesi dall'elenco dei file, dal piu' vecchio al piu'
+   nuovo. Ogni file porta con se' come va applicato: «somma» si aggiunge a
+   quello che c'era, «sostituisci» prende il suo posto. I file caricati
+   prima che la scelta esistesse non hanno `modo` e si comportano come
+   sempre, cioe' sostituiscono: cosi' i conti gia' fatti non cambiano da
+   soli sotto i piedi. */
 function recomputeOverrides(co){
   const t={ricavi:{},costiOper:{},buste:{},flussi:{}}, wk={};
   STORE[co].uploads.slice().sort((a,b)=>a.ts-b.ts).forEach(u=>{
-    for(const m in u.months)t[u.target][m]=u.months[m];
-    if(u.weeks)for(const k in u.weeks)wk[k]=u.weeks[k];
+    const somma=u.modo==='somma';
+    for(const m in u.months)t[u.target][m]=somma?sommaVoce(t[u.target][m],u.months[m]):u.months[m];
+    if(u.weeks)for(const k in u.weeks)wk[k]=somma?sommaVoce(wk[k],u.weeks[k]):u.weeks[k];
   });
   STORE[co].ricavi=t.ricavi;STORE[co].costiOper=t.costiOper;STORE[co].buste=t.buste;STORE[co].flussi=t.flussi;STORE[co].weeks=wk;
 }
 const ultimoFile={};
-function addUpload(co,kind,target,filename,months,weeks){
+function addUpload(co,kind,target,filename,months,weeks,modo){
   inArchivio(kind, ultimoFile[kind], months);
-  const rec={id:uid(),kind,target,filename,ts:Date.now(),months};
+  const rec={id:uid(),kind,target,filename,ts:Date.now(),months,modo:modo||'sostituisci'};
   if(weeks&&Object.keys(weeks).length)rec.weeks=weeks;
   STORE[co].uploads.push(rec);
   recomputeOverrides(co);saveStore();
 }
+
+/* ---------- sommare o sostituire ----------
+   Quando un file tocca mesi che un file precedente aveva gia' riempito,
+   la scelta e' di Omar, non dell'app: a volte il file nuovo e' la
+   settimana successiva da aggiungere, a volte e' lo stesso periodo
+   riesportato dopo una correzione. Indovinare vuol dire sbagliare meta'
+   delle volte senza dirlo — e in un conto economico l'errore muto e' il
+   peggiore di tutti. */
+function valVoce(v){ return v==null?0:(typeof v==='number'?v:((v.in||0)-(v.out||0))); }
+function mesiGiaPieni(co,target,months){
+  const ov=(STORE[co]||{})[target]||{};
+  return Object.keys(months).filter(m=>valVoce(ov[m])!==0);
+}
+function chiediModo(host,co,target,months,dopo){
+  const pieni=mesiGiaPieni(co,target,months);
+  if(!pieni.length){ dopo('sostituisci'); return; }
+  const righe=pieni.map(m=>{
+    const c=(STORE[co][target]||{})[m], n=months[m];
+    return `<tr><td>${MESI_FULL[+m]}</td>
+      <td class="r">${eur(valVoce(c))}</td>
+      <td class="r">${eur(valVoce(n))}</td>
+      <td class="r" style="color:#047857;font-weight:600">${eur(valVoce(sommaVoce(c,n)))}</td></tr>`;
+  }).join('');
+  /* i due totali finiscono sui bottoni: la scelta si fa guardando il
+     numero che ne esce, non immaginandolo */
+  let tS=0,tR=0;
+  pieni.forEach(m=>{ const c=(STORE[co][target]||{})[m];
+    tS+=valVoce(sommaVoce(c,months[m])); tR+=valVoce(months[m]); });
+  const altri=Object.keys(months).length-pieni.length;
+  const coda = altri===0 ? ''
+    : altri===1 ? " L\u2019altro mese viene scritto comunque."
+                : ` Gli altri ${altri} mesi vengono scritti comunque.`;
+  host.innerHTML=`
+    <div class="msg warn"><b>${pieni.length===1?'Questo mese ha':'Questi mesi hanno'} gi\u00e0 dei dati.</b>
+      Il file nuovo pu\u00f2 aggiungersi a quello che c\u2019\u00e8, oppure prenderne il posto.${coda}</div>
+    <div class="prev"><table class="prev-table">
+      <thead><tr><th>Mese</th><th class="r">C\u2019\u00e8 ora</th><th class="r">Porta</th>
+        <th class="r">Sommando</th></tr></thead>
+      <tbody>${righe}</tbody></table></div>
+    <div class="msg ok" style="margin-top:10px">
+      <b>Somma</b> se \u00e8 un periodo nuovo: la settimana dopo, altri cedolini dello stesso mese.<br>
+      <b>Sostituisci</b> se \u00e8 lo stesso periodo riesportato o corretto.</div>
+    <div class="actions" style="flex-wrap:wrap">
+      <button class="btn btn-primary" data-modo="somma">Somma \u2192 ${eur(tS)}</button>
+      <button class="btn" data-modo="sostituisci" style="border:1px solid var(--line)">Sostituisci \u2192 ${eur(tR)}</button>
+      <button class="btn btn-ghost" data-modo="">Annulla</button>
+    </div>`;
+  host.querySelectorAll('[data-modo]').forEach(b=>b.addEventListener('click',()=>{
+    const m=b.dataset.modo;
+    if(!m){ render(); return; }
+    dopo(m);
+  }));
+}
+
 /* ---------- settimane ISO ---------- */
 function isoWeekKey(d){
   const dt=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));
@@ -2365,9 +2450,13 @@ function renderFatturePreview(kind){
     const target=kind==='emesse'?'ricavi':'costiOper';
     const months={}; let n=0;
     body.querySelectorAll('input[data-mi]').forEach(inp=>{const mi=+inp.dataset.mi;const val=inp.value.trim();if(val!==''){months[mi]=Math.round(parseFloat(val)*100)/100;n++;}});
-    addUpload(state.co,kind,target,p.fname,months);
-    PARSE[kind]=null;render();
-    setTimeout(()=>{const b=document.getElementById('body-'+kind);if(b)b.innerHTML=`<div class="msg ok">Applicati ${n} mesi ai ${kind==='emesse'?'ricavi':'costi operativi'}. Il file è ora in <b>File caricati</b>.</div>`;},30);
+    chiediModo(body,state.co,target,months,modo=>{
+      addUpload(state.co,kind,target,p.fname,months,null,modo);
+      PARSE[kind]=null;render();
+      const che=kind==='emesse'?'ricavi':'costi operativi';
+      const come=modo==='somma'?'sommati a quello che c\u2019era':'al posto di quello che c\u2019era';
+      setTimeout(()=>{const b=document.getElementById('body-'+kind);if(b)b.innerHTML=`<div class="msg ok">Applicati ${n} mesi ai ${che}, ${come}. Il file è ora in <b>File caricati</b>.</div>`;},30);
+    });
   });
 }
 
@@ -2474,9 +2563,12 @@ function renderFlussiPreview(){
   body.querySelector('[data-role="apply"]').addEventListener('click',()=>{
     const months={}; let n=0;
     for(let i=0;i<12;i++){const iIn=body.querySelector(`input[data-fi="in"][data-mi="${i}"]`).value.trim();const iOut=body.querySelector(`input[data-fi="out"][data-mi="${i}"]`).value.trim();if(iIn===''&&iOut==='')continue;months[i]={in:Math.round((parseFloat(iIn)||0)*100)/100,out:Math.round((parseFloat(iOut)||0)*100)/100};n++;}
-    addUpload(state.co,'flussi','flussi',p.fname,months,agg.weeks);
-    PARSE.flussi=null;render();
-    setTimeout(()=>{const b=document.getElementById('body-flussi');if(b)b.innerHTML=`<div class="msg ok">Applicati ${n} mesi alla cassa (e ${Object.keys(agg.weeks).length} settimane). Il file è ora in <b>File caricati</b>.</div>`;},30);
+    chiediModo(body,state.co,'flussi',months,modo=>{
+      addUpload(state.co,'flussi','flussi',p.fname,months,agg.weeks,modo);
+      PARSE.flussi=null;render();
+      const come=modo==='somma'?'sommati a quello che c\u2019era':'al posto di quello che c\u2019era';
+      setTimeout(()=>{const b=document.getElementById('body-flussi');if(b)b.innerHTML=`<div class="msg ok">Applicati ${n} mesi alla cassa (e ${Object.keys(agg.weeks).length} settimane), ${come}. Il file è ora in <b>File caricati</b>.</div>`;},30);
+    });
   });
 }
 
@@ -2534,9 +2626,13 @@ function renderBustePreview(){
     const mi=+document.getElementById('mon-buste').value;
     const t=p.files.reduce((s,f)=>s+(parseFloat(f.val)||0),0);
     const label=p.files.length===1?p.files[0].name:`${p.files.length} cedolini · ${MESI_FULL[mi]}`;
-    addUpload(state.co,'buste','buste',label,{[mi]:Math.round(t*100)/100});
-    PARSE.buste=null; render();
-    setTimeout(()=>{const b=document.getElementById('body-buste');if(b)b.innerHTML=`<div class="msg ok">Applicato ${eur(t)} alle buste di ${MESI_FULL[mi]}. Il file è ora in <b>File caricati</b>.</div>`;},30);
+    const mesiB={[mi]:Math.round(t*100)/100};
+    chiediModo(body,state.co,'buste',mesiB,modo=>{
+      addUpload(state.co,'buste','buste',label,mesiB,null,modo);
+      PARSE.buste=null; render();
+      const come=modo==='somma'?'aggiunto a quello che c\u2019era':'al posto di quello che c\u2019era';
+      setTimeout(()=>{const b=document.getElementById('body-buste');if(b)b.innerHTML=`<div class="msg ok">Applicato ${eur(t)} alle buste di ${MESI_FULL[mi]}, ${come}. Il file è ora in <b>File caricati</b>.</div>`;},30);
+    });
   });
 }
 function msgBox(kind,cls,txt){const b=document.getElementById('body-'+kind);if(b)b.innerHTML=`<div class="msg ${cls}">${txt}</div>`;}
@@ -2581,7 +2677,8 @@ function viewFileCaricati(d){
   const rows=ups.map(u=>{
     const m=FMETA[u.kind], months=Object.keys(u.months).map(Number).sort((a,b)=>a-b);
     const tot=fileTotal(u), editing=EDITING===u.id;
-    const chips=months.map(mi=>`<span class="mchip">${MESI[mi]}</span>`).join('');
+    const chips=months.map(mi=>`<span class="mchip">${MESI[mi]}</span>`).join('')
+      +(u.modo==='somma'?'<span class="mchip somma" title="Questo file è stato sommato a quello che c\u2019era, non messo al suo posto">+ sommato</span>':'');
     const when=u.ts>1?new Date(u.ts).toLocaleString('it-IT',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'—';
     return `<div class="frow">
       <div class="top">
