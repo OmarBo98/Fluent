@@ -4864,7 +4864,24 @@ body.ff-nudo .ff-brand-top,body.ff-nudo .ff-save,body.ff-nudo .ff-pal-b{display:
       <div class="cost-detail" id="flotta"></div>
 
       <div class="cost-detail" id="costiDett">
-        <div class="tbl-cap"><h3>Dettaglio delle voci di costo</h3><span id="costPend"></span></div>
+        <div class="tbl-cap"><h3>Dettaglio delle voci di costo</h3><span id="costPend"></span>
+          <button class="dipm-add" id="dipAdd" type="button">+ Aggiungi un dipendente</button></div>
+        <div class="dipm-form" id="dipForm" hidden>
+          <p>Chi non compare nell'elenco interventi non arriva qui da solo: aggiungilo e i suoi costi
+            entrano subito nel margine dell'azienda. I ricavi restano a zero finché non lo si trova
+            in un elenco interventi — a quel punto si uniscono da soli, senza doppioni.</p>
+          <div class="dipm-row">
+            <input id="dipNome" type="text" placeholder="nome e cognome" autocomplete="off">
+            <select id="dipAz">
+              <option value="">— azienda</option>
+              <option value="B">NSA</option>
+              <option value="A">Sanitech</option>
+            </select>
+            <button class="dipm-ok" id="dipOk" type="button">Aggiungi e scrivi i costi</button>
+            <button class="dipm-no" id="dipNo" type="button">Annulla</button>
+          </div>
+          <div class="dipm-err" id="dipErr"></div>
+        </div>
         <div id="costDetail"></div>
       </div>
       <div class="note">
@@ -17923,7 +17940,7 @@ const state={
        la giornata finisce nell'elenco. A zero l'allarme e' spento. */
     sogliaInterno:60,
     coNames:{A:"Sanitech srl", B:"Nuove Soluzioni Ambientali srl"},
-    aziendaBySig:{}, nameBySig:{}, corrections:{},
+    aziendaBySig:{}, nameBySig:{}, corrections:{}, dipMano:[],
     period:{y:null,m:null}, aliases:{}, customClients:[]
   }
 };
@@ -19323,6 +19340,37 @@ function renderCerca(){
 }
 
 /* ── render economia ───────────────────── */
+/* il riquadro per aggiungere un dipendente, nel dettaglio delle voci */
+(function(){
+  if (document.getElementById("dipm-css")) return;
+  const st=document.createElement("style"); st.id="dipm-css";
+  st.textContent=`
+.tbl-cap{align-items:center}
+.dipm-add{margin-left:auto;font-family:var(--disp);font-size:12px;font-weight:600;
+  border:1px solid var(--emerald-300);background:var(--emerald-50);color:var(--emerald-700);
+  border-radius:8px;padding:5px 11px;cursor:pointer}
+.dipm-add:hover{background:var(--emerald-100)}
+.dipm-form{border:1px solid var(--emerald-300);background:var(--emerald-50);border-radius:10px;
+  padding:12px 14px;margin:10px 0 14px}
+.dipm-form p{margin:0 0 10px;font-size:12.5px;line-height:1.5;color:var(--slate-600)}
+.dipm-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dipm-row input,.dipm-row select{font-family:inherit;font-size:13px;padding:6px 9px;
+  border:1px solid var(--slate-300);border-radius:7px;background:#fff}
+.dipm-row input{flex:1 1 220px;min-width:180px}
+.dipm-ok{font-family:var(--disp);font-size:12.5px;font-weight:600;border:0;border-radius:7px;
+  padding:7px 13px;background:var(--emerald-600);color:#fff;cursor:pointer}
+.dipm-no{font-family:var(--disp);font-size:12.5px;border:1px solid var(--slate-300);
+  border-radius:7px;padding:6px 12px;background:#fff;cursor:pointer}
+.dipm-err{margin-top:8px;font-size:12.5px;color:var(--red-700)}
+.dipm-err:empty{display:none}
+.cost-emp-h .dipm-tag{font-family:var(--disp);font-size:10.5px;font-weight:600;letter-spacing:.3px;
+  text-transform:uppercase;color:var(--slate-500);border:1px solid var(--slate-300);
+  border-radius:5px;padding:1px 5px;margin-left:7px}
+.dipm-del{margin-left:8px;border:0;background:none;color:var(--slate-400);font-size:15px;
+  line-height:1;cursor:pointer;padding:0 4px}
+.dipm-del:hover{color:var(--red-600)}`;
+  document.head.appendChild(st);
+})();
 const VOCI_COSTO=["materiale consumato", "busta paga", "bonus", "inps ivs", "tfr", "formazione", "consulente del lavoro", "inail", "carburante", "leasing furgone", "assicurazione furgone", "lavaggio", "benefit", "costi accessori variabili del mese", "costi accessori fissi annuali"];
 /* Le due voci che arrivano dalla flotta e non si scrivono a mano: il
    furgone è assegnato a una persona, e canone e polizza di quel mezzo
@@ -19477,7 +19525,7 @@ function clearAlias(c){ delete state.settings.aliases[akey(c)]; persist(); rende
 
 function renderRicavi(){
   const d=computeRicavi(); if(!d) return;
-  const sigs=[...new Set(getRows().map(r=>r.sig))];
+  const sigs=sigsDip();
   const rows=sigs.map(sg=>({sig:sg,name:dispName(sg),azienda:state.settings.aziendaBySig[sg]||"",
     ric:(d.per[sg]||{}).ric||0, cli:(d.per[sg]||{}).cli||0})).sort((a,b)=>b.ric-a.ric);
   const X=(window.FF&&FF.extraPerDipendente)?FF.extraPerDipendente():null;
@@ -19521,6 +19569,40 @@ function costiOf(sig){
   return c;
 }
 const VOCI_ACCESSORIE=["costi accessori variabili del mese","costi accessori fissi annuali"];
+
+/* ── dipendenti aggiunti a mano ──────────────────────────────────────────
+   Chi non compare nell'elenco interventi non esiste per questa pagina: le
+   righe nascono dalle visite. NSA ha dipendenti che non fanno visite, e
+   senza di loro i costi dell'azienda non tornano. Qui si aggiungono a
+   mano: contano nei costi e nel margine, con ricavi a zero finche' non
+   compaiono in un elenco interventi. Se poi ci compaiono, il `sig` e' lo
+   stesso e le due cose si saldano da sole. */
+function dipMano(){ return state.settings.dipMano || (state.settings.dipMano=[]); }
+function dipManoSigs(){ return dipMano().map(d=>d.sig); }
+/* tutti quelli da mostrare: visti negli interventi piu' quelli aggiunti */
+function sigsDip(){
+  const v=[...new Set(getRows().map(r=>r.sig))];
+  dipManoSigs().forEach(sg=>{ if(v.indexOf(sg)<0) v.push(sg); });
+  return v;
+}
+function aggiungiDip(nome,az){
+  const n=String(nome||"").trim();
+  if(!n) return {ok:false,perche:"Serve il nome del dipendente"};
+  const sg=sig(n);
+  if(!sg) return {ok:false,perche:"Serve il nome del dipendente"};
+  if(sigsDip().indexOf(sg)>=0) return {ok:false,perche:dispName(sg)+" c'\u00e8 gi\u00e0"};
+  dipMano().push({sig:sg,nome:titleCase(n),az:az||""});
+  state.settings.nameBySig[sg]=titleCase(n);
+  state.settings.aziendaBySig[sg]=az||"";
+  persist();
+  return {ok:true,sig:sg};
+}
+function togliDip(sg){
+  state.settings.dipMano=dipMano().filter(d=>d.sig!==sg);
+  /* i costi scritti restano nello storico del mese: se lo si riaggiunge
+     li ritrova. Si toglie solo dall'elenco. */
+  persist();
+}
 function costoTot(sig){ return Object.values(costiOf(sig)).reduce((a,b)=>a+b,0); }
 function setCost(sig,voce,val){
   const k=costKey(); if(!k) return;
@@ -19808,7 +19890,7 @@ function accVarAzMonth(az){ accInit(); const k=periodKey(); if(!k) return [];
 }
 function accFixTotAz(az){ return accFissiAz(az).reduce((a,b)=>a+(Number(b.val)||0),0); }
 function accVarTotAz(az){ return accVarAzMonth(az).reduce((a,b)=>a+(Number(b.val)||0),0); }
-function empSigsOf(az){ return [...new Set(getRows().map(r=>r.sig))].filter(sg=>(state.settings.aziendaBySig[sg]||"")===az); }
+function empSigsOf(az){ return sigsDip().filter(sg=>(state.settings.aziendaBySig[sg]||"")===az); }
 function sanitechSigs(){ return empSigsOf("A"); }
 function nsaSigs(){ return empSigsOf("B"); }
 // quota accessori per dipendente: dalle voci della SUA azienda / n. dipendenti di quell'azienda
@@ -19833,7 +19915,7 @@ function renderFlotta(){
   const box=$("#flotta"); if(!box) return;
   flottaInit();
   const s=state.settings;
-  const sigs=[...new Set(getRows().map(r=>r.sig))].sort();
+  const sigs=sigsDip().sort();
   const noti=new Set(sigs);
   const lista=furgoni();
   const anno=(state.settings.period&&state.settings.period.y)||new Date().getFullYear();
@@ -20140,7 +20222,7 @@ function updateEmpTotalDisplay(sig){
 
 function renderMargine(){
   const d=computeRicavi(); if(!d) return;
-  const sigs=[...new Set(getRows().map(r=>r.sig))];
+  const sigs=sigsDip();
   const rows=sigs.map(sg=>{
     const ric=(d.per[sg]||{}).ric||0, cos=costoTot(sg);
     return {sig:sg,name:dispName(sg),azienda:state.settings.aziendaBySig[sg]||"",ric,cos,marg:ric-cos,
@@ -20174,8 +20256,18 @@ function renderMargine(){
     const c=costiOf(r.sig);
     const emp=el("div","cost-emp"+(costOpen[r.sig]?" open":""));
     const head=el("div","cost-emp-h");
-    head.innerHTML='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg><b>'+esc(r.name)+'</b>'+badge(r.azienda)+'<span class="tot" data-sig="'+r.sig+'">'+(r.has?eur(r.cos):"da inserire")+'</span>';
-    head.onclick=()=>{ costOpen[r.sig]=!costOpen[r.sig]; emp.classList.toggle("open"); };
+    /* chi e' stato aggiunto a mano e non ha ancora visite si dice, se no
+       sembra sparito un pezzo di elenco interventi */
+    const aMano=dipManoSigs().indexOf(r.sig)>=0, visto=getRows().some(x=>x.sig===r.sig);
+    head.innerHTML='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg><b>'+esc(r.name)+'</b>'+badge(r.azienda)+
+      (aMano&&!visto?'<span class="dipm-tag">aggiunto a mano</span>':"")+
+      '<span class="tot" data-sig="'+r.sig+'">'+(r.has?eur(r.cos):"da inserire")+'</span>'+
+      (aMano?'<button class="dipm-del" title="Togli questo dipendente dall\'elenco" data-dipdel="'+r.sig+'">\u00d7</button>':"");
+    head.onclick=(ev)=>{
+      const x=ev.target.closest&&ev.target.closest("[data-dipdel]");
+      if(x){ ev.stopPropagation(); togliDip(x.dataset.dipdel); renderVoci();
+             toast(dispName(x.dataset.dipdel)+" tolto dall'elenco"); return; }
+      costOpen[r.sig]=!costOpen[r.sig]; emp.classList.toggle("open"); };
     emp.appendChild(head);
 
     const body=el("div","cost-emp-b");
@@ -20228,7 +20320,7 @@ function updateEmpTotal(sig){
 }
 function renderMargineTableOnly(){
   const d=computeRicavi(); if(!d) return;
-  const sigs=[...new Set(getRows().map(r=>r.sig))];
+  const sigs=sigsDip();
   const rows=sigs.map(sg=>{ const ric=(d.per[sg]||{}).ric||0, cos=costoTot(sg);
     return {sig:sg,name:dispName(sg),azienda:state.settings.aziendaBySig[sg]||"",ric,cos,marg:ric-cos,pct:cos>0?ric/cos*100:null,has:cos>0};
   }).sort((a,b)=>b.ric-a.ric);
@@ -20384,6 +20476,41 @@ $("#wkOff")&&($("#wkOff").onclick=()=>setWeek(null));
 $("#wkDate")&&($("#wkDate").onchange=e=>{ const ws=weekStartFromDate(e.target.value); if(ws) setWeek(ws); });
 $("#wkPrev")&&($("#wkPrev").onclick=()=>{ if(!state.settings.week) return; const a=parseYMD(state.settings.week); a.setDate(a.getDate()-7); setWeek(ymd(a)); });
 $("#wkNext")&&($("#wkNext").onclick=()=>{ if(!state.settings.week) return; const a=parseYMD(state.settings.week); a.setDate(a.getDate()+7); setWeek(ymd(a)); });
+/* ── aggiungi un dipendente ── */
+(function(){
+  const bt=$("#dipAdd"), fm=$("#dipForm"), nm=$("#dipNome"), az=$("#dipAz"),
+        ok=$("#dipOk"), no=$("#dipNo"), er=$("#dipErr");
+  if(!bt||!fm) return;
+  /* i nomi delle due societa' li sceglie Omar in Impostazioni: qui si
+     leggono, non si riscrivono */
+  const cn=(state.settings&&state.settings.coNames)||{};
+  const breve=t=>String(t||"").replace(/\s+(s\.?r\.?l\.?|s\.?p\.?a\.?).*$/i,"").trim();
+  az.querySelector('option[value="B"]').textContent=breve(cn.B)||"NSA";
+  az.querySelector('option[value="A"]').textContent=breve(cn.A)||"Sanitech";
+  const chiudi=()=>{ fm.hidden=true; er.textContent=""; nm.value=""; az.value=""; };
+  bt.onclick=()=>{ fm.hidden=!fm.hidden; if(!fm.hidden) nm.focus(); };
+  no.onclick=chiudi;
+  const fai=()=>{
+    const r=aggiungiDip(nm.value,az.value);
+    if(!r.ok){ er.textContent=r.perche; return; }
+    chiudi();
+    costOpen[r.sig]=true;
+    renderVoci();
+    toast(dispName(r.sig)+" aggiunto \u00b7 scrivi i suoi costi qui sotto");
+    /* lo si porta sotto gli occhi, aperto: il senso e' scrivere i costi
+       adesso, non andarli a cercare */
+    const blocco=[...document.querySelectorAll("#costDetail .cost-emp")]
+      .filter(x=>{ const t=x.querySelector('.tot[data-sig="'+r.sig+'"]'); return !!t; })[0];
+    if(blocco){
+      blocco.scrollIntoView({block:"center",behavior:"smooth"});
+      const primo=blocco.querySelector(".cost-in input");
+      if(primo) setTimeout(()=>primo.focus(),350);
+    }
+  };
+  ok.onclick=fai;
+  nm.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); fai(); } });
+})();
+
 const rd=$("#rosDrop"),ri=$("#rosInput");
 const mandaLis = window.conAnteprima ? conAnteprima(f=>handleListino(f), {
   titolo:"Listino imponibili", dove:"imponibile di ciascun cliente",
