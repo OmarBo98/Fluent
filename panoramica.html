@@ -12418,13 +12418,15 @@ function vociNuovoMese(){
     { id:"nm-emesse", ic:"📈", nome:"Fatture emesse", tipo:"Excel",
       a:"fatturato e IVA sulle vendite di " + azNome, accept:".xls,.xlsx,.csv",
       ok: !!(mo && mo.xlsEmesseName),
-      st: (mo && mo.xlsEmesseName) || "l'esportazione del gestionale, solo le emesse",
+      st: copertura(mo, "emesse") || (mo && mo.xlsEmesseName)
+          || "l'esportazione del gestionale, anche una settimana per volta",
       go:(f) => excelFatture(f, "emesse") },
 
     { id:"nm-ricevute", ic:"📉", nome:"Fatture ricevute", tipo:"Excel",
       a:"costi del mese e IVA sugli acquisti", accept:".xls,.xlsx,.csv",
       ok: !!(mo && mo.xlsRicevuteName),
-      st: (mo && mo.xlsRicevuteName) || "l'esportazione del gestionale, solo le ricevute",
+      st: copertura(mo, "ricevute") || (mo && mo.xlsRicevuteName)
+          || "l'esportazione del gestionale, anche una settimana per volta",
       go:(f) => excelFatture(f, "ricevute") },
 
     { id:"nm-fattpdf", ic:"🧾", nome:"Fatture in PDF", tipo:"PDF",
@@ -12547,6 +12549,22 @@ async function unoAllaVolta(files, f){
 }
 
 FF.vociNuovoMese = vociNuovoMese;
+
+/* «4 fatture · dal 2 all'11 · 2 file»: con i caricamenti settimanali la
+   domanda non e' piu' «c'e' o non c'e'», ma fin dove arriva il mese. */
+function copertura(mo, che){
+  if (!mo) return "";
+  const docs = mo[che === "emesse" ? "emesseDocs" : "ricevuteDocs"] || [];
+  if (!docs.length) return "";
+  const file = mo[che === "emesse" ? "emesseFile" : "ricevuteFile"] || [];
+  const dal = mo[che === "emesse" ? "emesseDal" : "ricevuteDal"];
+  const al  = mo[che === "emesse" ? "emesseAl"  : "ricevuteAl"];
+  const q = docs.length + (docs.length === 1 ? " fattura" : " fatture");
+  const quando = (dal && al) ? (dal === al ? " \u00b7 il " + dal
+                                           : " \u00b7 dal " + dal + " al " + al) : "";
+  const f = file.length > 1 ? " \u00b7 " + file.length + " file" : "";
+  return q + quando + f;
+}
 
 FF.renderNuovoMese = function(){
   const box = $$("#ffNuovoMese"); if (!box) return;
@@ -16779,8 +16797,8 @@ function readFile(file, atteso, done){
     const tipo = hdr.some(h=>h.includes('fornitore')) ? 'ricevute'
       : (hdr.some(h=>h.includes('totale ivato')||h.includes('ragionesociale')) ? 'emesse' : null);
     if(atteso && tipo!==atteso){ if(done) done({ok:false,tipo:tipo}); return; }
-    if(tipo==='ricevute'){ touched=ingestRicevute(rows); kind='ricevute'; }
-    else if(tipo==='emesse'){ touched=ingestEmesse(rows); kind='emesse'; }
+    if(tipo==='ricevute'){ touched=ingestRicevute(rows,file.name); kind='ricevute'; }
+    else if(tipo==='emesse'){ touched=ingestEmesse(rows,file.name); kind='emesse'; }
     if(kind){ touched.forEach(key=>{const mo=ensureMonth(key);
       if(kind==='emesse'){ mo.xlsEmesseName=file.name; mo.xlsEmesseAt=Date.now(); }
       else { mo.xlsRicevuteName=file.name; mo.xlsRicevuteAt=Date.now(); }}); }
@@ -16800,7 +16818,28 @@ function readFile(file, atteso, done){
   };
   r.readAsArrayBuffer(file);
 }
-function colIndex(hdr,names){ for(let i=0;i<hdr.length;i++){const h=(''+hdr[i]).toLowerCase().trim(); if(names.some(n=>h===n||h.includes(n)))return i;} return -1; }
+/* Quale colonna e' quale. Due regole, che prima non c'erano:
+   · i nomi si guardano **nell'ordine in cui chi chiama li ha scritti**,
+     che e' l'ordine di preferenza: ['totale imponibile','imponibile'] vuol
+     dire «se c'e' il totale imponibile prendi quello». Prima vinceva la
+     colonna piu' a sinistra, quindi un «Imponibile» messo prima batteva il
+     «Totale Imponibile»;
+   · il titolo esatto batte il titolo contenuto, cosi' «IVA» non viene
+     scambiata per «Aliquota IVA».
+   `vietati` sono i pezzi di titolo da saltare: la data di scadenza o di
+   incasso non e' la data del documento. */
+function colIndex(hdr,names,vietati){
+  const H=(hdr||[]).map(x=>(''+(x==null?'':x)).toLowerCase().trim());
+  const no=i=>!!(vietati&&vietati.some(v=>H[i].indexOf(v)>=0));
+  for(const n of names){ for(let i=0;i<H.length;i++) if(H[i]===n&&!no(i)) return i; }
+  for(const n of names){ for(let i=0;i<H.length;i++) if(H[i].indexOf(n)>=0&&!no(i)) return i; }
+  return -1;
+}
+/* la data del documento, non quella di scadenza o di incasso */
+const DATE_NO=['scaden','incass','pagament','valuta','registraz','nascita','consegn','ritiro'];
+function colData(h){
+  return colIndex(h,['data documento','data emissione','data fattura','data fatt','data doc','data'],DATE_NO);
+}
 
 /* Una colonna è una tipologia se ripete poche voci di testo: due o tre
    dozzine al massimo su centinaia di righe. Si preferiscono quelle il cui
@@ -16833,77 +16872,149 @@ function colonneTipo(rows,esclusi){
   return out.slice(0,4);
 }
 
-function ingestEmesse(rows){
+/* ── le fatture, una per una ────────────────────────────────────────────
+   Un mese non si carica piu' per forza in un colpo solo: le fatture
+   arrivano anche settimana per settimana. Tenere il **totale** del mese
+   voleva dire che il file della seconda settimana cancellava la prima.
+   Quindi del mese si tengono i **documenti**, e i totali si rifanno da
+   quelli ogni volta. Due file che si sovrappongono non raddoppiano niente:
+   lo stesso documento si riconosce e vale una volta sola.
+
+   Come si riconosce lo stesso documento:
+     · se il file ha il numero, numero + data (e' quello che lo identifica);
+     · se non ce l'ha, data + cliente + importo, contando le ripetizioni:
+       due fatture identiche lo stesso giorno restano due.
+   Ricaricare **lo stesso file** sostituisce le sue righe, cosi' un file
+   corretto e ricaricato non lascia in giro la versione vecchia.          */
+function chiaveDoc(d){
+  return d.num ? ("n:" + d.num + "|" + d.g) : ("x:" + d.g + "|" + d.nome + "|" + d.ivato);
+}
+function fondiDocs(vecchi, nuovi, file){
+  /* fuori le righe dello stesso file: lo stiamo rileggendo */
+  const tenuti = (vecchi || []).filter(d => d.f !== file);
+  const conta = {};
+  tenuti.forEach(d => { const k = chiaveDoc(d); conta[k] = (conta[k] || 0) + 1; });
+  const visti = {};
+  nuovi.forEach(d => {
+    const k = chiaveDoc(d);
+    visti[k] = (visti[k] || 0) + 1;
+    if (visti[k] <= (conta[k] || 0)) return;        /* c'era gia' */
+    tenuti.push(d);
+  });
+  return tenuti.sort((x, y) => (x.g || 0) - (y.g || 0));
+}
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+
+/* i totali del mese, rifatti dai documenti che ci sono adesso */
+function rifaiEmesse(mo){
+  const docs = mo.emesseDocs || [];
+  mo.emesseLordo = r2(docs.reduce((a, d) => a + (d.ivato || 0), 0));
+  const gg = docs.map(d => d.g).filter(g => g > 0);
+  if (gg.length){ mo.emesseAl = Math.max(...gg); mo.emesseDal = Math.min(...gg); }
+  mo.emesseFile = [...new Set(docs.map(d => d.f).filter(Boolean))];
+  const perCli = {};
+  docs.forEach(d => {
+    if (!d.nome) return;
+    const e = perCli[d.nome] || (perCli[d.nome] = { nome:d.nome, ivato:0, imp:null, n:0, nc:0 });
+    e.ivato += d.ivato || 0;
+    if (d.imp != null) e.imp = (e.imp || 0) + d.imp;
+    e.n++; if ((d.ivato || 0) < 0) e.nc++;
+  });
+  const cli = Object.values(perCli).map(e => ({
+    nome:e.nome, ivato:r2(e.ivato), imp:e.imp == null ? null : r2(e.imp), n:e.n, nc:e.nc
+  })).filter(e => e.ivato !== 0 || e.imp);
+  if (cli.length){ mo.emesseClienti = cli; mo.emesseHaImponibile = docs.some(d => d.imp != null); }
+  /* le tipologie: stesse colonne, ricontate sui documenti tenuti */
+  const gruppi = {};
+  docs.forEach(d => {
+    Object.keys(d.tp || {}).forEach(col => {
+      const g = gruppi[col] || (gruppi[col] = { col, titolo:(d.tt || {})[col] || col, voci:{} });
+      const v = d.tp[col] || "(non indicato)";
+      const e = g.voci[v] || (g.voci[v] = { tipo:v, ivato:0, imp:0, n:0 });
+      e.ivato += d.ivato || 0; e.imp += d.imp || 0; e.n++;
+    });
+  });
+  const tipi = Object.keys(gruppi).map(c => {
+    const g = gruppi[c];
+    return { col:g.col, titolo:g.titolo,
+             voci:Object.values(g.voci).map(e => ({ tipo:e.tipo, ivato:r2(e.ivato), imp:r2(e.imp), n:e.n }))
+                    .filter(e => e.ivato !== 0 || e.imp !== 0)
+                    .sort((a, b) => (b.imp || b.ivato) - (a.imp || a.ivato)) };
+  }).filter(g => g.voci.length > 1);
+  if (tipi.length) mo.emesseTipi = tipi;
+}
+
+/* I costi del mese dalle fatture ricevute che ci sono adesso. L'abbinamento
+   a una voce di costo si rifa' ogni volta: se cambiano le regole, basta
+   ricaricare un file e tutto il mese si riallinea. */
+function rifaiRicevute(mo){
+  const docs = mo.ricevuteDocs || [];
+  const costi = {}, perForn = {}, dett = [];
+  docs.forEach(d => {
+    const up = String(d.nome || "").toUpperCase();
+    const line = activeLines().find(l => {
+      if (l.src !== "invoice") return false;
+      const pats = (l.matchByCo && l.matchByCo[DASH.company]) || l.match;
+      return Array.isArray(pats) && pats.some(m => up.includes(m));
+    });
+    if (line){ costi[line.key] = (costi[line.key] || 0) + (d.ivato || 0); return; }
+    const s = perForn[d.nome] || (perForn[d.nome] = { imp:0, iva:0, tot:0 });
+    s.imp += d.imp || 0; s.iva += d.iva || 0; s.tot += d.ivato || 0;
+    if (vaDivisa(d.nome) && dett.length < 400)
+      dett.push({ forn:d.nome, num:d.num, data:d.data, imp:d.imp, iva:d.iva, tot:d.ivato });
+  });
+  Object.keys(costi).forEach(k => { costi[k] = r2(costi[k]); });
+  mo.invoiceCosts = costi;
+  mo.unassigned = Object.entries(perForn).map(([k, v]) =>
+    ({ forn:k, imp:r2(v.imp), iva:r2(v.iva), tot:r2(v.tot) }));
+  mo.fattNonAss = dett;
+  const gg = docs.map(d => d.g).filter(g => g > 0);
+  if (gg.length){ mo.ricevuteAl = Math.max(...gg); mo.ricevuteDal = Math.min(...gg); }
+  mo.ricevuteFile = [...new Set(docs.map(d => d.f).filter(Boolean))];
+}
+
+function ingestEmesse(rows, nomeFile){
   const h=rows[0];
-  const ci=colIndex(h,['totale ivato']), ct=colIndex(h,['tipodocumento','tipo documento']), cd=colIndex(h,['data']);
+  const ci=colIndex(h,['totale ivato']), ct=colIndex(h,['tipodocumento','tipo documento']), cd=colData(h);
   // dettaglio per cliente: serve a dare un importo ai clienti che non stanno a listino
   const cc=colIndex(h,['ragionesociale','ragione sociale','denominazione','cliente','intestatario']);
   const cimp=colIndex(h,['totale imponibile','imponibile documento','imponibile','totale netto']);
-  const byMonth={}, cliMonth={};
-  /* l'ultimo giorno che compare nel file, mese per mese: serve a sapere
-     se il file copre il mese intero o si ferma a meta' */
-  const ultimo={};
-  const cand=colonneTipo(rows,[ci,ct,cd,cc,cimp]), tipiMonth={};
+  const cnum=colIndex(h,['numero documento','numero','n.doc','n. doc','num.']);
+  const file=nomeFile||'(senza nome)';
+  const cand=colonneTipo(rows,[ci,ct,cd,cc,cimp,cnum]);
+  const titoli={}; cand.forEach(c=>{ titoli[c.col]=c.titolo; });
+  const perMese={};
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r||r[ci]==null||r[ci]==='')continue;
     const d=toDate(r[cd]); if(!d||isNaN(d))continue;
     const key=meseDi(d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0'));
     const tipo=(''+(r[ct]||'')).toLowerCase(); const sign=tipo.includes('credito')?-1:1;
-    const ivato=numIt(r[ci]);
-    byMonth[key]=(byMonth[key]||0)+sign*ivato;
-    const g=d.getUTCDate(); if(!(ultimo[key]>=g)) ultimo[key]=g;
-    if(cc>=0){
-      const nome=(''+(r[cc]||'')).trim();
-      if(nome){
-        const m=cliMonth[key]||(cliMonth[key]={});
-        const e=m[nome]||(m[nome]={nome,ivato:0,imp:null,n:0,nc:0});
-        e.ivato+=sign*ivato;
-        if(cimp>=0){ const v=numIt(r[cimp]); if(v){ e.imp=(e.imp||0)+sign*v; } }
-        e.n++; if(sign<0) e.nc++;
-      }
-    }
-    /* stesso giro, per ognuna delle colonne che sembrano una tipologia */
-    const tm=tipiMonth[key]||(tipiMonth[key]={});
-    cand.forEach(function(c){
-      const g=tm[c.col]||(tm[c.col]={col:c.col, titolo:c.titolo, voci:{}});
-      const v=(''+(r[c.col]==null?'':r[c.col])).trim()||'(non indicato)';
-      const e=g.voci[v]||(g.voci[v]={tipo:v, ivato:0, imp:0, n:0});
-      e.ivato+=sign*ivato;
-      if(cimp>=0){ const q=numIt(r[cimp]); if(q) e.imp+=sign*q; }
-      e.n++;
+    const imp=cimp>=0?numIt(r[cimp]):null;
+    const tp={};
+    cand.forEach(function(c){ tp[c.col]=(''+(r[c.col]==null?'':r[c.col])).trim()||'(non indicato)'; });
+    (perMese[key]||(perMese[key]=[])).push({
+      f:file, g:d.getUTCDate(),
+      num:cnum>=0?(''+(r[cnum]==null?'':r[cnum])).trim():'',
+      nome:cc>=0?(''+(r[cc]||'')).trim():'',
+      ivato:r2(sign*numIt(r[ci])),
+      imp:(imp==null||!imp)?null:r2(sign*imp),
+      tipo:tipo, tp:tp, tt:titoli
     });
   }
-  Object.keys(byMonth).forEach(key=>{
+  Object.keys(perMese).forEach(key=>{
     const mo=ensureMonth(key);
-    mo.emesseLordo=Math.round(byMonth[key]*100)/100;
-    if(ultimo[key]) mo.emesseAl=ultimo[key];
-    if(cliMonth[key]){
-      mo.emesseClienti=Object.values(cliMonth[key]).map(e=>({
-        nome:e.nome, ivato:Math.round(e.ivato*100)/100,
-        imp:e.imp==null?null:Math.round(e.imp*100)/100, n:e.n, nc:e.nc
-      })).filter(e=>e.ivato!==0||e.imp);
-      mo.emesseHaImponibile=cimp>=0;
-    }
-    if(tipiMonth[key]){
-      mo.emesseTipi=Object.keys(tipiMonth[key]).map(function(c){
-        const g=tipiMonth[key][c];
-        return { col:g.col, titolo:g.titolo,
-                 voci:Object.values(g.voci).map(function(e){
-                   return { tipo:e.tipo, ivato:Math.round(e.ivato*100)/100,
-                            imp:Math.round(e.imp*100)/100, n:e.n };
-                 }).filter(function(e){ return e.ivato!==0||e.imp!==0; })
-                   .sort(function(a,b){ return (b.imp||b.ivato)-(a.imp||a.ivato); }) };
-      }).filter(function(g){ return g.voci.length>1; });
-    }
+    mo.emesseDocs=fondiDocs(mo.emesseDocs, perMese[key], file);
+    rifaiEmesse(mo);
   });
-  return Object.keys(byMonth);
+  return Object.keys(perMese);
 }
-function ingestRicevute(rows){
+function ingestRicevute(rows, nomeFile){
+  const file=nomeFile||'(senza nome)';
   const h=rows[0];
   const cf=colIndex(h,['fornitore']), cl=colIndex(h,['totale']), cimp=colIndex(h,['imponibile']),
-        cv=colIndex(h,['iva']), ctipo=colIndex(h,['tipo']), cd=colIndex(h,['data']),
+        cv=colIndex(h,['totale iva','iva']), ctipo=colIndex(h,['tipodocumento','tipo documento','tipo']), cd=colData(h),
         cnum=colIndex(h,['numero','num.','n.doc','documento']);
-  const byMonth={}, ultimo={};
+  const byMonth={};
   const skip={noForn:0,noData:0,dataEx:[],fornEx:[]}; let letti=0;
   for(let i=1;i<rows.length;i++){
     const r=rows[i]; if(!r)continue;
@@ -16916,29 +17027,18 @@ function ingestRicevute(rows){
     const key=meseDi(d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0'));
     const forn=(''+cellForn).trim(); const tipo=(''+(r[ctipo]||'')).toLowerCase(); const sign=tipo.includes('credito')?-1:1;
     const imp=sign*numIt(r[cimp]), iva=sign*numIt(r[cv]), tot=sign*numIt(r[cl]);
-    const g=d.getUTCDate(); if(!(ultimo[key]>=g)) ultimo[key]=g;
-    const M=byMonth[key]=byMonth[key]||{invoiceCosts:{},bySupplier:{},docs:[]};
-    const up=forn.toUpperCase(); const line=activeLines().find(l=>{
-      if(l.src!=='invoice')return false;
-      const pats=(l.matchByCo&&l.matchByCo[DASH.company])||l.match;
-      return Array.isArray(pats)&&pats.some(m=>up.includes(m));
-    });
-    if(line){ M.invoiceCosts[line.key]=(M.invoiceCosts[line.key]||0)+tot; }
-    else {
-      const s=M.bySupplier[forn]=M.bySupplier[forn]||{imp:0,iva:0,tot:0}; s.imp+=imp;s.iva+=iva;s.tot+=tot;
-      /* dei fornitori che vendono piu' di una cosa si tiene anche la
-         singola fattura: senza il dettaglio, dividerle e' impossibile */
-      if(vaDivisa(forn) && M.docs.length<400) M.docs.push({
-        forn, num:String((cnum>=0?r[cnum]:'')||'').trim(),
-        data:d.toISOString().slice(0,10), imp:r2b(imp), iva:r2b(iva), tot:r2b(tot) });
-    }
+    (byMonth[key]||(byMonth[key]=[])).push({
+      f:file, g:d.getUTCDate(), nome:forn,
+      num:String((cnum>=0?r[cnum]:'')||'').trim(),
+      data:d.toISOString().slice(0,10),
+      ivato:r2b(tot), imp:r2b(imp), iva:r2b(iva) });
     letti++;
   }
-  Object.keys(byMonth).forEach(key=>{const mo=ensureMonth(key);
-    mo.invoiceCosts=byMonth[key].invoiceCosts;
-    if(ultimo[key]) mo.ricevuteAl=ultimo[key];
-    mo.unassigned=Object.entries(byMonth[key].bySupplier).map(([k,v])=>({forn:k,...v}));
-    mo.fattNonAss=byMonth[key].docs;});
+  Object.keys(byMonth).forEach(key=>{
+    const mo=ensureMonth(key);
+    mo.ricevuteDocs=fondiDocs(mo.ricevuteDocs, byMonth[key], file);
+    rifaiRicevute(mo);
+  });
   window.__lastRicevuteReport={letti,skip,mesi:Object.keys(byMonth).sort()};
   return Object.keys(byMonth);
 }
@@ -17974,6 +18074,7 @@ hydrateSettings();
 window.FFP = {
   render: render, compute: compute, switchCompany: switchCompany,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
+  colIndex: colIndex, colData: colData,
   company: function(){ return DASH.company; },
   /* le buste del mese aperto sono state lette? finché no, il costo del
      personale è un forfait dedotto dalle ore */
