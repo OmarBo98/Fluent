@@ -1402,6 +1402,15 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
    su cui si decide. Fuori dallo scope .up-card non cambia niente. */
 .up-card:has(> div[id^="body-"]:not(:empty)){grid-column:1/-1}
 /* cosa manca: una riga, non una griglia da interpretare */
+/* l'anno: in cima accanto allo switch, e dentro ogni riquadro */
+.anno-top{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-500);
+  background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px 10px 4px 12px}
+.anno-top .sel{border:none;background:none;font-family:var(--mono);font-size:13px;
+  font-weight:600;color:var(--ink-800);padding:2px 2px;cursor:pointer}
+.box-anno{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 10px}
+.anno-b{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-500)}
+.anno-b .sel{padding:3px 6px;font-family:var(--mono);font-size:12px;width:auto}
+.anno-n{font-size:10.5px;color:var(--ink-400)}
 .bp-fr{align-items:flex-start}
 .bp-fr .bp-n{overflow:hidden;max-width:160px;font-size:12px;line-height:1.35}
 .bp-fr .bp-n em{display:block;font-style:normal;font-size:10.5px;color:var(--ink-400);
@@ -1569,6 +1578,7 @@ ul.fonti a:hover{border-bottom-color:var(--emerald-600)}
       <button class="tbtn" id="btnLoadBackup" title="Carica un file di backup salvato in precedenza"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4l4 4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>Carica backup</button>
       <input type="file" id="topImportFile" accept=".json,application/json" style="display:none">
     </div>
+    <div id="annoTop"></div>
     <div class="switch" id="switch">
       <button data-co="sanitech" class="active"><span class="dot"></span>Sanitech</button>
       <button data-co="nsa"><span class="dot"></span>NSA</button>
@@ -1577,7 +1587,7 @@ ul.fonti a:hover{border-bottom-color:var(--emerald-600)}
 </div>
 <div class="wrap">
   <div class="head">
-    <div class="eyebrow">Previsionale 2026</div>
+    <div class="eyebrow" id="headEye">Previsionale 2026</div>
     <h1>Andamento <em id="coName">Sanitech srl</em></h1>
     <p id="headSub">Confronto tra il previsionale 2026, il consuntivo aggiornato dell'anno in corso e lo storico. Carica fatture e buste dalla scheda <b>Aggiornamento</b> per far avanzare i dati mese per mese.</p>
     <div class="tabs" id="tabs">
@@ -1604,7 +1614,8 @@ const MESI=['Gen','Feb','Mar','Apr','Mag','Giu','Lug','Ago','Set','Ott','Nov','D
 const MESI_FULL=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 const YEAR_COLORS={'2025':'#475569','2024':'#7c8aa0','2023':'#a3b0c2','2022':'#c2ccda','2021':'#d6deea','2020':'#e0e7f0','2019':'#e9eef4'};
 const C_PREV='#059669', C_CONS='#d97706';
-const YEAR=2026;
+/* YEAR era fisso: adesso l'anno lo sceglie chi guarda. Resta il nome
+   dove serviva una costante di modulo, ma punta all'anno aperto. */
 /* useGrouping:"always" perche' l'italiano, da solo, non mette il punto ai numeri
    di quattro cifre (6500 restava "6500 \u20ac"): in contabilita' si scrive 6.500 \u20ac */
 const eur=n=>new Intl.NumberFormat('it-IT',{style:'currency',currency:'EUR',maximumFractionDigits:0,useGrouping:'always'}).format(n);
@@ -1615,34 +1626,92 @@ const sumN=(a,n)=>a.slice(0,n).reduce((s,x)=>s+(x==null?0:x),0);
 /* ---------- persistent store (localStorage, migrate-safe) ---------- */
 const SKEY='ff_monitoraggio_v2';
 const OBJ_DEF={sanitech:{saldoMin:12500,flussoMin:12500},nsa:{saldoMin:15000,flussoMin:8700}};
+/* ─────────── Lo store, diviso per anno ───────────
+   Fino al 28 dicembre 2026 il previsionale teneva un anno solo: dodici
+   caselle di ricavi, costi, buste e cassa, e le righe di qualunque altro
+   anno venivano scartate al caricamento. A cavallo d'anno non bastava
+   più — le fatture di dicembre e quelle di gennaio sono due anni, e
+   sommarle negli stessi dodici mesi sarebbe stato un danno muto.
+
+   Adesso: `STORE[co].anni['2026']`, `['2027']`… ognuno con i suoi dati.
+   Restano fuori dagli anni, perché valgono per l'azienda e non per
+   l'annata, gli obiettivi settimanali e le strategie.
+
+   La migrazione prende quello che c'è oggi — che è il 2026 — e lo mette
+   dentro `anni['2026']` senza toccarlo. */
+const DATI_ANNO=['ricavi','costiOper','buste','flussi','uploads','weeks','giorni',
+                 'saldoIniziale','accantonamenti'];
+const ANNO_PRIMO=2020;
+const ANNO_BASE=2026;             /* l'anno che l'app aveva prima di saperne contare più d'uno */
+function annoVuoto(){
+  return { ricavi:{}, costiOper:{}, buste:{}, flussi:{}, uploads:[], weeks:{},
+           giorni:{ricavi:{},costiOper:{},buste:{},flussi:{}},
+           saldoIniziale:null, accantonamenti:{iva:{},tfr:{}} };
+}
+function sistemaAnno(a){
+  const v=a||annoVuoto();
+  for(const k of ['ricavi','costiOper','buste','flussi']) v[k]=v[k]||{};
+  if(!Array.isArray(v.uploads)) v.uploads=[];
+  v.weeks=v.weeks||{};
+  v.giorni=v.giorni||{ricavi:{},costiOper:{},buste:{},flussi:{}};
+  if(v.saldoIniziale===undefined) v.saldoIniziale=null;
+  v.accantonamenti=v.accantonamenti||{iva:{},tfr:{}};
+  v.accantonamenti.iva=v.accantonamenti.iva||{};
+  v.accantonamenti.tfr=v.accantonamenti.tfr||{};
+  return v;
+}
 function migrate(s){
-  s=s||{}; s.version=4;
+  s=s||{}; s.version=5;
   for(const co of ['sanitech','nsa']){
     s[co]=s[co]||{};
-    for(const k of ['ricavi','costiOper','buste','flussi']) s[co][k]=s[co][k]||{};
-    if(!Array.isArray(s[co].uploads)){
-      s[co].uploads=[];
-      // migrate any pre-existing flat overrides into visible/editable records
-      const groups=[['ricavi','emesse','Dati ricavi già presenti'],['costiOper','ricevute','Dati costi già presenti'],['buste','buste','Buste già presenti'],['flussi','flussi','Flussi già presenti']];
-      for(const [target,kind,label] of groups){
-        const ov=s[co][target], keys=Object.keys(ov||{});
-        if(keys.length){const months={};keys.forEach(m=>months[m]=ov[m]);s[co].uploads.push({id:'legacy-'+target,kind,target,filename:label,ts:1,months,legacy:true});}
+    const c=s[co];
+    if(!c.anni){
+      /* forma vecchia: tutto quello che c'è è il 2026 */
+      const vecchio={};
+      DATI_ANNO.forEach(k=>{ if(c[k]!==undefined){ vecchio[k]=c[k]; delete c[k]; } });
+      if(!Array.isArray(vecchio.uploads)){
+        /* più vecchia ancora: i mesi scritti senza un file dietro */
+        vecchio.uploads=[];
+        const gruppi=[['ricavi','emesse','Dati ricavi già presenti'],
+                      ['costiOper','ricevute','Dati costi già presenti'],
+                      ['buste','buste','Buste già presenti'],
+                      ['flussi','flussi','Flussi già presenti']];
+        for(const [target,kind,label] of gruppi){
+          const ov=vecchio[target], keys=Object.keys(ov||{});
+          if(keys.length){const months={};keys.forEach(m=>months[m]=ov[m]);
+            vecchio.uploads.push({id:'legacy-'+target,kind,target,filename:label,ts:1,months,legacy:true});}
+        }
       }
+      c.anni={}; c.anni[String(ANNO_BASE)]=sistemaAnno(vecchio);
     }
-    if(!s[co].objectives)s[co].objectives={...OBJ_DEF[co]};
-    if(s[co].saldoIniziale===undefined)s[co].saldoIniziale=null;
-    if(!s[co].accantonamenti)s[co].accantonamenti={iva:{},tfr:{}};
-    s[co].accantonamenti.iva=s[co].accantonamenti.iva||{};
-    s[co].accantonamenti.tfr=s[co].accantonamenti.tfr||{};
-    s[co].weeks=s[co].weeks||{};
-    s[co].giorni=s[co].giorni||{ricavi:{},costiOper:{},buste:{},flussi:{}};
-    s[co].strategie=s[co].strategie||{};
+    Object.keys(c.anni).forEach(y=>{ c.anni[y]=sistemaAnno(c.anni[y]); });
+    if(!c.anni[String(ANNO_BASE)]) c.anni[String(ANNO_BASE)]=annoVuoto();
+    if(!c.objectives) c.objectives={...OBJ_DEF[co]};
+    c.strategie=c.strategie||{};
   }
   return s;
 }
+
 function loadStore(){ try{return migrate(JSON.parse(localStorage.getItem(SKEY)))}catch(e){return migrate({})} }
 function saveStore(){ try{localStorage.setItem(SKEY,JSON.stringify(STORE))}catch(e){} }
 let STORE=loadStore();
+/* ─── l'anno aperto, e come si arriva ai suoi dati ───
+   `AN()` è il blocco dell'anno scelto per l'azienda scelta: tutto quello
+   che prima stava in `STORE[co]` e che adesso appartiene a un'annata. Gli
+   obiettivi e le strategie restano su `STORE[co]`, non sull'anno. */
+const ANNI=(()=>{ const oggi=(window.FF_OGGI?new Date(FF_OGGI):new Date()).getFullYear();
+  const ultimo=Math.max(oggi+1, ANNO_BASE+1), v=[];
+  for(let y=ANNO_PRIMO;y<=ultimo;y++) v.push(y);
+  return v; })();
+function annoValido(y){ y=+y; return ANNI.indexOf(y)>=0 ? y : ANNO_BASE; }
+function AN(co, anno){
+  const c=STORE[co||state.co]; if(!c) return annoVuoto();
+  const k=String(annoValido(anno!==undefined?anno:state.anno));
+  if(!c.anni[k]) c.anni[k]=annoVuoto();
+  return c.anni[k];
+}
+/* l'anno su cui si sta lavorando, al posto del vecchio YEAR fisso */
+function ANNO(){ return annoValido(state.anno); }
 const hasOv=(o,i)=>Object.prototype.hasOwnProperty.call(o,String(i));
 const uid=()=>Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);
 /* Somma due voci di un mese o di una settimana.
@@ -1671,7 +1740,7 @@ function sommaVoce(a,b){
 function recomputeOverrides(co){
   const t={ricavi:{},costiOper:{},buste:{},flussi:{}}, wk={};
   const gg={ricavi:{},costiOper:{},buste:{},flussi:{}};
-  STORE[co].uploads.slice().sort((a,b)=>a.ts-b.ts).forEach(u=>{
+  AN(co).uploads.slice().sort((a,b)=>a.ts-b.ts).forEach(u=>{
     const somma=u.modo==='somma';
     for(const m in u.months)t[u.target][m]=somma?sommaVoce(t[u.target][m],u.months[m]):u.months[m];
     if(u.weeks)for(const k in u.weeks)wk[k]=somma?sommaVoce(wk[k],u.weeks[k]):u.weeks[k];
@@ -1685,8 +1754,8 @@ function recomputeOverrides(co){
         gg[u.target][g]=Math.round(((somma?(gg[u.target][g]||0):0)+u.giorni[g])*100)/100;
     }
   });
-  STORE[co].giorni=gg;
-  STORE[co].ricavi=t.ricavi;STORE[co].costiOper=t.costiOper;STORE[co].buste=t.buste;STORE[co].flussi=t.flussi;STORE[co].weeks=wk;
+  AN(co).giorni=gg;
+  const A=AN(co); A.ricavi=t.ricavi;A.costiOper=t.costiOper;A.buste=t.buste;A.flussi=t.flussi;A.weeks=wk;
 }
 const ultimoFile={};
 function addUpload(co,kind,target,filename,months,weeks,modo,giorni,periodo){
@@ -1695,7 +1764,7 @@ function addUpload(co,kind,target,filename,months,weeks,modo,giorni,periodo){
   if(weeks&&Object.keys(weeks).length)rec.weeks=weeks;
   if(giorni&&Object.keys(giorni).length)rec.giorni=giorni;
   if(periodo&&periodo.dal)rec.periodo=periodo;
-  STORE[co].uploads.push(rec);
+  AN(co).uploads.push(rec);
   recomputeOverrides(co);saveStore();
 }
 
@@ -1708,14 +1777,14 @@ function addUpload(co,kind,target,filename,months,weeks,modo,giorni,periodo){
    peggiore di tutti. */
 function valVoce(v){ return v==null?0:(typeof v==='number'?v:((v.in||0)-(v.out||0))); }
 function mesiGiaPieni(co,target,months){
-  const ov=(STORE[co]||{})[target]||{};
+  const ov=AN(co)[target]||{};
   return Object.keys(months).filter(m=>valVoce(ov[m])!==0);
 }
 function chiediModo(host,co,target,months,dopo){
   const pieni=mesiGiaPieni(co,target,months);
   if(!pieni.length){ dopo('sostituisci'); return; }
   const righe=pieni.map(m=>{
-    const c=(STORE[co][target]||{})[m], n=months[m];
+    const c=(AN(co)[target]||{})[m], n=months[m];
     return `<tr><td>${MESI_FULL[+m]}</td>
       <td class="r">${eur(valVoce(c))}</td>
       <td class="r">${eur(valVoce(n))}</td>
@@ -1724,7 +1793,7 @@ function chiediModo(host,co,target,months,dopo){
   /* i due totali finiscono sui bottoni: la scelta si fa guardando il
      numero che ne esce, non immaginandolo */
   let tS=0,tR=0;
-  pieni.forEach(m=>{ const c=(STORE[co][target]||{})[m];
+  pieni.forEach(m=>{ const c=(AN(co)[target]||{})[m];
     tS+=valVoce(sommaVoce(c,months[m])); tR+=valVoce(months[m]); });
   const altri=Object.keys(months).length-pieni.length;
   const coda = altri===0 ? ''
@@ -1791,9 +1860,9 @@ function settimaneTra(dal,al){
   return w;
 }
 /* le settimane che i file di quel riquadro coprono, tutte insieme */
-function settimaneCoperte(co,target){
+function settimaneCoperte(co,target,anno){
   const w=new Set();
-  (STORE[co].uploads||[]).forEach(u=>{
+  (AN(co,anno).uploads||[]).forEach(u=>{
     if(u.target!==target||!u.periodo) return;
     settimaneTra(u.periodo.dal,u.periodo.al).forEach(k=>w.add(k));
   });
@@ -1813,7 +1882,7 @@ function settimaneAnno(anno){
 /* i buchi, raggruppati in tratti consecutivi: «dal 10 al 23 novembre» si
    legge, «settimana 46, settimana 47, settimana 48» no */
 function buchiSettimana(co,target,anno,finoA){
-  const cop=settimaneCoperte(co,target);
+  const cop=settimaneCoperte(co,target,anno);
   const oggi=finoA||(window.FF_OGGI?new Date(FF_OGGI):new Date());
   const tutte=settimaneAnno(anno).filter(k=>{
     const [y,n]=k.split('-W').map(Number);
@@ -1849,8 +1918,8 @@ function weekLabel(key){
   return {num:w, range:`${s.getUTCDate()} ${sm}–${e.getUTCDate()} ${em}`};
 }
 function getCassaWeekly(co){
-  const wk=STORE[co].weeks||{}, keys=Object.keys(wk).sort();
-  const obj=STORE[co].objectives||{}, open=STORE[co].saldoIniziale;
+  const wk=AN(co).weeks||{}, keys=Object.keys(wk).sort();
+  const obj=STORE[co].objectives||{}, open=AN(co).saldoIniziale;
   let cum=(open!=null?open:0);
   const rows=keys.map(k=>{
     const w=wk[k], flusso=(w.in||0)-(w.out||0);
@@ -1862,15 +1931,51 @@ function getCassaWeekly(co){
   return {rows, obj, open, hasData:keys.length>0};
 }
 
+/* ─────────── Il riferimento dell'anno aperto ───────────
+   Ogni anno ha un metro diverso con cui confrontare quello che si carica:
+
+   · 2026 → il previsionale dell'anno (`prev26`) e, per i mesi già chiusi
+     a bilancio, i valori dell'Excel (`prog26`);
+   · 2027 → il previsionale 2027 (`prev27`), senza nessun mese già chiuso;
+   · dal 2019 al 2025 → il consuntivo a bilancio di quell'anno, che è un
+     anno finito: i dodici mesi ci sono già tutti;
+   · un anno di cui non si ha niente → nessun riferimento, si vede solo
+     quello che si carica.
+
+   `et` è come chiamarlo in pagina: «Previsto 2027» non è «Consuntivo 2024». */
+const ZERI12=()=>[null,null,null,null,null,null,null,null,null,null,null,null];
+function serieAnno(d){
+  const y=ANNO(), st=String(y);
+  if(y===ANNO_BASE)
+    return { et:'Previsto 2026', prev:true, actualMonths:d.actualMonths,
+             ricavi:d.ricavi.prev26, costiTot:d.costiTot.prev26,
+             costiMain:d.costiMain.prev26, costiBuste:d.costiBuste.prev26,
+             pRicavi:d.ricavi.prog26, pOper:d.costiMain.prog26, pBuste:d.costiBuste.prog26 };
+  if(y===ANNO_BASE+1 && d.ricavi.prev27)
+    return { et:'Previsto 2027', prev:true, actualMonths:0,
+             ricavi:d.ricavi.prev27, costiTot:d.costiTot.prev27,
+             costiMain:d.costiMain.prev27, costiBuste:d.costiBuste.prev27,
+             pRicavi:ZERI12(), pOper:ZERI12(), pBuste:ZERI12() };
+  if(d.ricavi[st] || d.costiTot[st])
+    return { et:'Consuntivo '+y, prev:false, storico:true, actualMonths:12,
+             ricavi:d.ricavi[st]||ZERI12(), costiTot:d.costiTot[st]||ZERI12(),
+             costiMain:d.costiMain[st]||ZERI12(), costiBuste:d.costiBuste[st]||ZERI12(),
+             pRicavi:ZERI12(), pOper:ZERI12(), pBuste:ZERI12() };
+  return { et:'Nessun riferimento per il '+y, prev:false, vuoto:true, actualMonths:0,
+           ricavi:ZERI12(), costiTot:ZERI12(), costiMain:ZERI12(), costiBuste:ZERI12(),
+           pRicavi:ZERI12(), pOper:ZERI12(), pBuste:ZERI12() };
+}
+
 /* ---------- merged consuntivo (base Excel + uploaded overrides) ---------- */
 function getConsuntivo(co){
-  const d=DATA[co], ov=STORE[co];
-  const ric=[],oper=[],bus=[],tot=[]; let last=d.actualMonths;
+  const d=DATA[co], ov=AN(co);
+  const B=serieAnno(d);
+  const ric=[],oper=[],bus=[],tot=[]; let last=B.actualMonths;
   for(let i=0;i<12;i++){
-    const base=i<d.actualMonths;
-    const rv=hasOv(ov.ricavi,i)?ov.ricavi[i]:(base?d.ricavi.prog26[i]:null);
-    const op=hasOv(ov.costiOper,i)?ov.costiOper[i]:(base?d.costiMain.prog26[i]:null);
-    const bv=hasOv(ov.buste,i)?ov.buste[i]:(base?d.costiBuste.prog26[i]:null);
+    const base=i<B.actualMonths;
+    const rv=hasOv(ov.ricavi,i)?ov.ricavi[i]:(base?B.pRicavi[i]:null);
+    const op=hasOv(ov.costiOper,i)?ov.costiOper[i]:(base?B.pOper[i]:null);
+    const bv=hasOv(ov.buste,i)?ov.buste[i]:(base?B.pBuste[i]:null);
     ric.push(rv);oper.push(op);bus.push(bv);
     tot.push((op==null&&bv==null)?null:(op||0)+(bv||0));
     if(hasOv(ov.ricavi,i)||hasOv(ov.costiOper,i)||hasOv(ov.buste,i))last=Math.max(last,i+1);
@@ -1878,7 +1983,7 @@ function getConsuntivo(co){
   return {ricavi:ric,costiOper:oper,costiBuste:bus,costiTot:tot,actualMonths:last};
 }
 function getCassa(co){
-  const d=DATA[co], ov=STORE[co].flussi, cf=d.cashFlow2026||{in:[],out:[]};
+  const d=DATA[co], ov=AN(co).flussi, cf=(ANNO()===ANNO_BASE?d.cashFlow2026:null)||{in:[],out:[]};
   const inn=[],out=[],bil=[];
   for(let i=0;i<12;i++){
     let vi=null,vo=null;
@@ -1890,9 +1995,19 @@ function getCassa(co){
   const years={}; Object.keys(d.cash).forEach(y=>years[y]=(y==='2026')?bil:d.cash[y]);
   return {inn,out,bil,years};
 }
-function uploadedCount(co){const ov=STORE[co];const s=new Set();['ricavi','costiOper','buste','flussi'].forEach(k=>Object.keys(ov[k]).forEach(m=>s.add(k+m)));return s.size;}
+function uploadedCount(co){const ov=AN(co);const s=new Set();['ricavi','costiOper','buste','flussi'].forEach(k=>Object.keys(ov[k]).forEach(m=>s.add(k+m)));return s.size;}
 
-let state={co:'sanitech',view:'panoramica',toggles:{},mode:{ricavi:'chart',costi:'chart',cassa:'chart'},cassaGran:'mese',gran:{ricavi:'mese',costi:'mese'},monMode:'sintesi'};
+function barraAnnoHTML(){
+  return `<label class="anno-top">Anno <select class="sel" id="annoSel">${
+    ANNI.map(a=>`<option value="${a}"${a===ANNO()?' selected':''}>${a}</option>`).join('')}</select></label>`;
+}
+const K_ANNO='ff_monitoraggio_anno';
+function annoIniziale(){
+  try{ const v=localStorage.getItem(K_ANNO); if(v) return annoValido(v); }catch(e){}
+  const oggi=(window.FF_OGGI?new Date(FF_OGGI):new Date()).getFullYear();
+  return annoValido(ANNI.indexOf(oggi)>=0?oggi:ANNO_BASE);
+}
+let state={co:'sanitech',anno:annoIniziale(),view:'panoramica',toggles:{},mode:{ricavi:'chart',costi:'chart',cassa:'chart'},cassaGran:'mese',gran:{ricavi:'mese',costi:'mese'},monMode:'sintesi'};
 let PARSE={emesse:null,ricevute:null,buste:null,flussi:null};
 let EDITING=null;
 let IMPORT_PENDING=null;
@@ -1994,7 +2109,7 @@ function drawWeekSeries(elId,cfg){
   el.innerHTML=`<div class="chart"><svg viewBox="0 0 ${W} ${H}"><line x1="${PL}" y1="${y(0).toFixed(1)}" x2="${W-PR}" y2="${y(0).toFixed(1)}" stroke="var(--ink-200)"/>${g}${content}${thr}</svg></div>`;
 }
 function setObjective(key,val){STORE[state.co].objectives[key]=(val===''?null:parseFloat(val));saveStore();render();}
-function setSaldoIniziale(val){STORE[state.co].saldoIniziale=(val===''?null:parseFloat(val));saveStore();render();}
+function setSaldoIniziale(val){AN().saldoIniziale=(val===''?null:parseFloat(val));saveStore();render();}
 function niceUp(v){if(v<=0)return 10;const p=Math.pow(10,Math.floor(Math.log10(v)));const f=v/p;let nf;if(f<=1)nf=1;else if(f<=2)nf=2;else if(f<=2.5)nf=2.5;else if(f<=5)nf=5;else nf=10;return nf*p;}
 function yTicks(min,max,n){const a=[];for(let i=0;i<=n;i++)a.push(min+(max-min)*i/n);return a;}
 function kfmt(v){const a=Math.abs(v);if(a>=1000)return(v/1000).toFixed(a>=10000?0:1).replace('.',',')+'k';return Math.round(v).toString();}
@@ -2004,14 +2119,16 @@ function isOff(ck,k){return state.toggles[ck]&&state.toggles[ck][k];}
 
 /* series builders use merged consuntivo */
 function ricaviSeries(d,cons){
-  const s=[{key:'prev',name:'Previsto 2026',color:C_PREV,values:d.ricavi.prev26,width:2.6},
-           {key:'cons',name:'Consuntivo 2026',color:C_CONS,values:cons.ricavi,width:2.6,markers:true}];
+  const B=serieAnno(d);
+  const s=[{key:'prev',name:B.et,color:C_PREV,values:B.ricavi,width:2.6},
+           {key:'cons',name:'Consuntivo '+ANNO(),color:C_CONS,values:cons.ricavi,width:2.6,markers:true}];
   d.ricYears.slice().reverse().forEach(y=>s.push({key:y,name:y,color:YEAR_COLORS[y],values:d.ricavi[y],width:1.5,dim:true}));
   return s;
 }
 function costiSeries(d,cons){
-  const s=[{key:'prev',name:'Previsto 2026',color:C_PREV,values:d.costiTot.prev26,width:2.6},
-           {key:'cons',name:'Consuntivo 2026',color:C_CONS,values:cons.costiTot,width:2.6,markers:true}];
+  const B=serieAnno(d);
+  const s=[{key:'prev',name:B.et,color:C_PREV,values:B.costiTot,width:2.6},
+           {key:'cons',name:'Consuntivo '+ANNO(),color:C_CONS,values:cons.costiTot,width:2.6,markers:true}];
   d.costYears.slice().reverse().forEach(y=>s.push({key:y,name:y,color:YEAR_COLORS[y],values:d.costiTot[y],width:1.5,dim:true}));
   return s;
 }
@@ -2056,7 +2173,19 @@ function render(){
   document.getElementById('ftMonths').textContent=cons.actualMonths;
   const uc=uploadedCount(state.co), badge=document.getElementById('tabBadge');
   if(uc>0){badge.style.display='';badge.textContent=uc;}else badge.style.display='none';
-  const fc=STORE[state.co].uploads.length, fb=document.getElementById('fileBadge');
+  const eye=document.getElementById('headEye');
+  if(eye) eye.textContent='Previsionale '+ANNO();
+  const hs=document.getElementById('headSub'), BB=serieAnno(DATA[state.co]);
+  if(hs) hs.innerHTML = BB.vuoto
+    ? `Per il ${ANNO()} non c'è né un previsionale né un bilancio in archivio: qui vedi solo quello che carichi. Usa la scheda <b>Aggiornamento</b>.`
+    : (BB.storico
+      ? `Il ${ANNO()} è un anno chiuso: il confronto è con il bilancio di quell'anno. Carica fatture e buste dalla scheda <b>Aggiornamento</b> scegliendo lo stesso anno nel riquadro.`
+      : `Confronto tra il previsionale ${ANNO()}, il consuntivo aggiornato e lo storico. Carica fatture e buste dalla scheda <b>Aggiornamento</b> per far avanzare i dati mese per mese.`);
+  const at=document.getElementById('annoTop');
+  if(at){ at.innerHTML=barraAnnoHTML();
+    const sl=document.getElementById('annoSel');
+    if(sl) sl.addEventListener('change',e=>setAnno(e.target.value)); }
+  const fc=AN().uploads.length, fb=document.getElementById('fileBadge');
   if(fc>0){fb.style.display='';fb.textContent=fc;}else fb.style.display='none';
   renderKPIs(d,cons);
   const V=document.getElementById('views');
@@ -2080,25 +2209,27 @@ function render(){
 
 function renderKPIs(d,cons){
   const am=cons.actualMonths;
-  const rPrev=sum(d.ricavi.prev26), rPrevYTD=sumN(d.ricavi.prev26,am), rCons=sum(cons.ricavi);
-  const cPrev=sum(d.costiTot.prev26);
+  const B=serieAnno(d);
+  const rPrev=sum(B.ricavi), rPrevYTD=sumN(B.ricavi,am), rCons=sum(cons.ricavi);
+  const cPrev=sum(B.costiTot);
   const utile=rPrev-cPrev, marg=utile/rPrev;
   const rVar=rPrevYTD?(rCons-rPrevYTD)/rPrevYTD:0;
   const rLYyTD=sumN(d.ricavi['2025'],am), rYoY=rLYyTD?(rCons-rLYyTD)/rLYyTD:null;
   const K=(cls,lab,val,sub)=>`<div class="kpi ${cls}"><div class="bar"></div><div class="lab">${lab}</div><div class="val">${val}</div><div class="sub">${sub}</div></div>`;
   document.getElementById('kpis').innerHTML=
-    K('','Ricavi previsti 2026',eur(rPrev),`<span class="pill">obiettivo annuo</span>`)+
+    K('',(B.prev?'Ricavi previsti ':'Ricavi ')+ANNO(),eur(rPrev),`<span class="pill">obiettivo annuo</span>`)+
     K('amber',`Consuntivo ricavi · ${am} mesi`,eur(rCons),`<span class="pill ${rVar<0?'neg':''}">${pct(rVar)}</span><span class="mut">vs previsto YTD</span>`)+
-    K('ink','Costi previsti 2026',eur(cPrev),`<span class="pill mut">${pct((cPrev-sum(d.costiTot['2025']))/sum(d.costiTot['2025']))} vs 2025</span>`)+
-    K((utile>=0?'':'rose'),'Utile previsto 2026',eur(utile),`<span class="pill ${utile<0?'neg':''}">margine ${pct(marg).replace('+','')}</span>`)+
+    K('ink',(B.prev?'Costi previsti ':'Costi ')+ANNO(),eur(cPrev),`<span class="pill mut">${pct((cPrev-sum(d.costiTot['2025']))/sum(d.costiTot['2025']))} vs 2025</span>`)+
+    K((utile>=0?'':'rose'),(B.prev?'Utile previsto ':'Utile ')+ANNO(),eur(utile),`<span class="pill ${utile<0?'neg':''}">margine ${pct(marg).replace('+','')}</span>`)+
     K('amber','Var. vs 2025 (YTD)',rYoY==null?'—':pct(rYoY),`<span class="mut">ricavi primi ${am} mesi</span>`);
 }
 
 /* ---- Panoramica ---- */
 function viewPanoramica(d,cons){
   const am=cons.actualMonths;
-  const rPrevYTD=sumN(d.ricavi.prev26,am), rCons=sum(cons.ricavi);
-  const cPrevYTD=sumN(d.costiTot.prev26,am), cCons=sum(cons.costiTot);
+  const B=serieAnno(d);
+  const rPrevYTD=sumN(B.ricavi,am), rCons=sum(cons.ricavi);
+  const cPrevYTD=sumN(B.costiTot,am), cCons=sum(cons.costiTot);
   const rPct=Math.min(140,rCons/rPrevYTD*100), cPct=Math.min(140,cCons/cPrevYTD*100);
   const rDelta=rCons-rPrevYTD, cDelta=cCons-cPrevYTD, rk='ricM';
   q(()=>drawLine(rk,{series:ricaviSeries(d,cons).map(s=>({...s,hidden:isOff(rk,s.key)}))}));
@@ -2113,7 +2244,7 @@ function viewPanoramica(d,cons){
   const monToggle=`<div class="seg"><button class="${state.monMode==='sintesi'?'on':''}" onclick="setMonMode('sintesi')">Sintesi</button><button class="${state.monMode==='tabella'?'on':''}" onclick="setMonMode('tabella')">Tabella</button></div>`;
   return `
   <div class="panel">
-    <div class="panel-head"><div><h3>Monitoraggio previsto vs consuntivo</h3><p>Scostamento sui primi ${am} mesi del 2026 (Gennaio–${MESI_FULL[am-1]})</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${monToggle}<button class="btn btn-ghost" onclick="goView('aggiornamento')">Aggiorna dati →</button></div></div>
+    <div class="panel-head"><div><h3>Monitoraggio previsto vs consuntivo</h3><p>Scostamento sui primi ${am} mesi del ${ANNO()} (Gennaio–${MESI_FULL[am-1]})</p></div><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${monToggle}<button class="btn btn-ghost" onclick="goView('aggiornamento')">Aggiorna dati →</button></div></div>
     ${state.monMode==='tabella'?monTable:monCards}
     <div class="note"><svg viewBox="0 0 24 24" fill="none" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg>Sui costi, uno scostamento in verde significa spesa <b>sotto</b> il previsto (favorevole); sui ricavi, il verde indica incasso <b>sopra</b> il previsto.</div>
   </div>
@@ -2127,10 +2258,10 @@ function setMonMode(m){state.monMode=m;render();}
    Ora che restano, la vista \u00e8 la stessa. Una settimana coperta ma senza
    fatture vale **zero**, non \u00ab\u2014\u00bb: \u00e8 un\u2019informazione, non un buco. */
 function settimaneDi(target){
-  const gg=(STORE[state.co].giorni||{})[target]||{};
+  const gg=(AN().giorni||{})[target]||{};
   const cop=settimaneCoperte(state.co,target);
   if(!cop.size) return [];
-  return settimaneAnno(YEAR).filter(k=>cop.has(k)).map(k=>{
+  return settimaneAnno(ANNO()).filter(k=>cop.has(k)).map(k=>{
     const [y,n]=k.split('-W').map(Number);
     const a=isoWeekStart(y,n), b=new Date(a); b.setUTCDate(a.getUTCDate()+6);
     let v=0;
@@ -2177,9 +2308,10 @@ function viewRicavi(d,cons){
       + vistaSettimane('ricavi','Ricavi');
   const rk='ricMese', isT=state.mode.ricavi==='table';
   if(!isT)q(()=>drawLine(rk,{series:ricaviSeries(d,cons).map(s=>({...s,hidden:isOff(rk,s.key)}))}));
-  q(()=>{const bars=d.ricYears.map(y=>({label:y,value:sum(d.ricavi[y]),color:YEAR_COLORS[y]}));bars.push({label:'2026',value:sum(d.ricavi.prev26),color:C_PREV,tag:'previsto'});drawBars('ricAnno',{bars});});
-  const tot=sum(d.ricavi.prev26),max=Math.max(...d.ricavi.prev26),maxI=d.ricavi.prev26.indexOf(max),min=Math.min(...d.ricavi.prev26),minI=d.ricavi.prev26.indexOf(min);
-  const main=isT?prevRealTable(d.ricavi.prev26,cons.ricavi,true):legendHTML(rk,ricaviSeries(d,cons))+`<div id="${rk}"></div>`;
+  q(()=>{const bars=d.ricYears.map(y=>({label:y,value:sum(d.ricavi[y]),color:YEAR_COLORS[y]}));bars.push({label:String(ANNO()),value:sum(B.ricavi),color:C_PREV,tag:B.prev?'previsto':'consuntivo'});drawBars('ricAnno',{bars});});
+  const B=serieAnno(d);
+  const tot=sum(B.ricavi),max=Math.max(...B.ricavi),maxI=B.ricavi.indexOf(max),min=Math.min(...B.ricavi),minI=d.ricavi.prev26.indexOf(min);
+  const main=isT?prevRealTable(B.ricavi,cons.ricavi,true):legendHTML(rk,ricaviSeries(d,cons))+`<div id="${rk}"></div>`;
   return `
   <div class="panel"><div class="panel-head"><div><h3>Ricavi mese per mese</h3><p>Previsto 2026 e consuntivo reale, mese per mese</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${granDue('ricavi')}${segHTML('ricavi')}</div></div>${main}</div>
   <div class="grid cols-2">
@@ -2200,10 +2332,11 @@ function viewCosti(d,cons){
       + vistaSettimane('costiOper','Costi operativi');
   const ck='costMese', isT=state.mode.costi==='table';
   if(!isT)q(()=>drawLine(ck,{series:costiSeries(d,cons).map(s=>({...s,hidden:isOff(ck,s.key)}))}));
-  q(()=>{const bars=d.costYears.map(y=>({label:y,value:sum(d.costiTot[y]),color:YEAR_COLORS[y]}));bars.push({label:'2026',value:sum(d.costiTot.prev26),color:'#1f2937',tag:'previsto'});drawBars('costAnno',{bars});});
-  q(()=>drawStack('costStack',{a:d.costiMain.prev26,b:d.costiBuste.prev26,ca:'#334155',cb:'#94a3b8'}));
-  const oper=sum(d.costiMain.prev26),buste=sum(d.costiBuste.prev26),tot=oper+buste;
-  const main=isT?prevRealTable(d.costiTot.prev26,cons.costiTot,false):legendHTML(ck,costiSeries(d,cons))+`<div id="${ck}"></div>`;
+  q(()=>{const bars=d.costYears.map(y=>({label:y,value:sum(d.costiTot[y]),color:YEAR_COLORS[y]}));bars.push({label:String(ANNO()),value:sum(B.costiTot),color:'#1f2937',tag:B.prev?'previsto':'consuntivo'});drawBars('costAnno',{bars});});
+  const B=serieAnno(d);
+  q(()=>drawStack('costStack',{a:B.costiMain,b:B.costiBuste,ca:'#334155',cb:'#94a3b8'}));
+  const oper=sum(B.costiMain),buste=sum(B.costiBuste),tot=oper+buste;
+  const main=isT?prevRealTable(B.costiTot,cons.costiTot,false):legendHTML(ck,costiSeries(d,cons))+`<div id="${ck}"></div>`;
   return `
   <div class="panel"><div class="panel-head"><div><h3>Costi totali mese per mese</h3><p>Operativi + buste paga · previsto 2026 e consuntivo reale</p></div><div style="display:flex;gap:8px;flex-wrap:wrap">${granDue('costi')}${segHTML('costi')}</div></div>${main}</div>
   <div class="grid cols-2">
@@ -2440,13 +2573,16 @@ function viewPrev27(d){
 }
 
 function viewConfronto(d){
-  const cons=getConsuntivo(state.co), am=cons.actualMonths;
-  const ric=d.ricYears.map(y=>({key:y,label:y,values:d.ricavi[y]}));
-  ric.push({key:'2026p',label:'2026 prev.',values:d.ricavi.prev26,cls:'fc'});
-  ric.push({key:'2026c',label:'2026 cons.',values:cons.ricavi,cls:'cons',ytd:true,varMode:'vsPrevisto',previsto:d.ricavi.prev26,am});
-  const cos=d.costYears.map(y=>({key:y,label:y,values:d.costiTot[y]}));
-  cos.push({key:'2026p',label:'2026 prev.',values:d.costiTot.prev26,cls:'fc'});
-  cos.push({key:'2026c',label:'2026 cons.',values:cons.costiTot,cls:'cons',ytd:true,varMode:'vsPrevisto',previsto:d.costiTot.prev26,am});
+  const cons=getConsuntivo(state.co), am=cons.actualMonths, B=serieAnno(d), Y=String(ANNO());
+  /* l'anno aperto non si ripete fra gli storici: lì ci sono le sue due
+     colonne, il riferimento e quello che è stato caricato */
+  const storici=l=>l.filter(y=>y!==Y);
+  const ric=storici(d.ricYears).map(y=>({key:y,label:y,values:d.ricavi[y]}));
+  ric.push({key:Y+'p',label:Y+(B.prev?' prev.':' bil.'),values:B.ricavi,cls:'fc'});
+  ric.push({key:Y+'c',label:Y+' cons.',values:cons.ricavi,cls:'cons',ytd:true,varMode:'vsPrevisto',previsto:B.ricavi,am});
+  const cos=storici(d.costYears).map(y=>({key:y,label:y,values:d.costiTot[y]}));
+  cos.push({key:Y+'p',label:Y+(B.prev?' prev.':' bil.'),values:B.costiTot,cls:'fc'});
+  cos.push({key:Y+'c',label:Y+' cons.',values:cons.costiTot,cls:'cons',ytd:true,varMode:'vsPrevisto',previsto:B.costiTot,am});
   return `
   <div class="panel">
     <div class="panel-head"><div><h3>Comparazione ricavi · tutti gli anni</h3><p>Ricavi mensili e totali per ogni anno con dati (${d.ricYears[0]}–2025 consuntivo, 2026 previsionale e consuntivo)</p></div></div>
@@ -2462,7 +2598,7 @@ function viewConfronto(d){
 
 /* ================= ACCANTONAMENTI ================= */
 function accTable(co,kind,color){
-  const ov=STORE[co].accantonamenti[kind]||{};
+  const ov=AN(co).accantonamenti[kind]||{};
   let rows='',cum=0,tot=0;
   for(let i=0;i<12;i++){
     const v=hasOv(ov,i)?ov[i]:null; if(v!=null){cum+=v;tot+=v;}
@@ -2533,10 +2669,11 @@ function viewStrategie(d, cons){
   const am = cons.actualMonths;
 
   /* il quadro dell'anno: uso il previsionale, che è l'anno intero */
-  const ric    = sum(d.ricavi.prev26);
-  const cTot   = sum(d.costiTot.prev26);
-  const cBuste = sum(d.costiBuste.prev26);
-  const cOper  = sum(d.costiMain.prev26);
+  const B      = serieAnno(d);
+  const ric    = sum(B.ricavi);
+  const cTot   = sum(B.costiTot);
+  const cBuste = sum(B.costiBuste);
+  const cOper  = sum(B.costiMain);
   const utile  = ric - cTot;
 
   /* costi fissi e variabili: la divisione non sta nei dati, quindi
@@ -2799,7 +2936,7 @@ function viewAccantonamenti(d){
   </div>`;
 }
 function setAccantonamento(kind,mi,val){
-  const acc=STORE[state.co].accantonamenti[kind];
+  const acc=AN().accantonamenti[kind];
   if(val===''||val==null){delete acc[mi];}else{const n=parseFloat(val);if(!isNaN(n))acc[mi]=Math.round(n*100)/100;}
   saveStore();render();
 }
@@ -2816,9 +2953,10 @@ function eurCorto(n){
 /* La riga che risponde alla domanda vera.
    Una griglia si guarda, ma cosa manchi bisogna dedurlo. Qui c\u2019\u00e8 scritto.
    Le buste restano fuori: un cedolino \u00e8 del mese, non di una settimana. */
-function mancanzeHTML(target){
+function mancanzeHTML(target,anno){
   if(target==='buste') return '';
-  const anno=YEAR, b=buchiSettimana(state.co,target,anno);
+  anno=annoValido(anno!==undefined?anno:ANNO());
+  const b=buchiSettimana(state.co,target,anno);
   if(!b.totali) return '';
   if(!b.coperte) return `<div class="manca vuoto">Nessun file letto per il ${anno}: non so ancora quali settimane mancano.</div>`;
   if(!b.tratti.length)
@@ -2839,10 +2977,11 @@ function mancanzeHTML(target){
    ogni settimana compare una volta sola e quella a cavallo di capodanno
    non si sdoppia. Accanto al mese c'è quante settimane sono coperte su
    quante ce ne sono. */
-function schemaSettimane(target){
+function schemaSettimane(target,anno){
   if(target==='buste') return '';
-  const anno=YEAR, cop=settimaneCoperte(state.co,target);
-  const gg=(STORE[state.co].giorni||{})[target]||{};
+  anno=annoValido(anno!==undefined?anno:ANNO());
+  const cop=settimaneCoperte(state.co,target,anno);
+  const gg=(AN(state.co,anno).giorni||{})[target]||{};
   const oggi=window.FF_OGGI?new Date(FF_OGGI):new Date();
   const vuota=!cop.size;
   /* le settimane dell'anno, divise per il mese del lunedì */
@@ -2877,8 +3016,8 @@ function schemaSettimane(target){
   return h+'</div>';
 }
 
-function coverHTML(kind){
-  const ov=STORE[state.co][kind];
+function coverHTML(kind,anno){
+  const ov=AN(state.co,anno)[kind];
   let h='<div class="cover">';
   for(let i=0;i<12;i++){
     const on=hasOv(ov,i);
@@ -2913,24 +3052,50 @@ function viewAggiornamento(d,cons){
   </div>`;
 }
 const BERSAGLIO={emesse:'ricavi',ricevute:'costiOper',buste:'buste',flussi:'flussi'};
+/* ─────────── L'anno di ciascun riquadro ───────────
+   Ogni box ha il suo anno, che parte da quello aperto in cima. Serve a
+   cavallo d'anno: a gennaio arrivano insieme le fatture di dicembre e
+   quelle del mese nuovo, e sono due annate diverse. Quello che si carica
+   va nell'anno scelto nel box, non in quello che si sta guardando. */
+const ANNO_BOX={};
+function annoDelBox(kind){ return annoValido(ANNO_BOX[kind]!==undefined?ANNO_BOX[kind]:state.anno); }
+function setAnnoBox(kind,y){
+  ANNO_BOX[kind]=annoValido(y);
+  /* la scelta dell'anno cambia quali righe del file sono buone: se c'è
+     un'anteprima aperta va rifatta, se no basta ridisegnare il riquadro */
+  render();
+  if(PARSE[kind]) { if(kind==='buste') renderBustePreview();
+                    else if(kind==='flussi') renderFlussiPreview();
+                    else renderFatturePreview(kind); }
+}
+function selAnnoHTML(kind){
+  const y=annoDelBox(kind);
+  return `<label class="anno-b">Anno <select class="sel" data-annobox="${kind}">${
+    ANNI.map(a=>`<option value="${a}"${a===y?' selected':''}>${a}</option>`).join('')}</select></label>`;
+}
 function upCard(kind,title,tag,color,icon,desc){
   const accept = kind==='buste' ? '.pdf' : '.xlsx,.xls,.csv';
   const multiple = kind==='buste' ? 'multiple' : '';
-  const monthSel = kind==='buste' ? `<div class="map-row" style="grid-template-columns:1fr"><div><label>Mese di competenza</label><select class="sel" id="mon-${kind}">${MESI_FULL.map((m,i)=>`<option value="${i}">${m} 2026</option>`).join('')}</select></div></div>`:'';
+  const monthSel = kind==='buste' ? `<div class="map-row" style="grid-template-columns:1fr"><div><label>Mese di competenza</label><select class="sel" id="mon-${kind}">${MESI_FULL.map((m,i)=>`<option value="${i}">${m} ${annoDelBox('buste')}</option>`).join('')}</select></div></div>`:'';
   return `<div class="up-card">
     <div class="ic" style="background:${color}"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${icon}"/></svg></div>
     <h4>${title} <span class="srcbadge" style="background:${color}1a;color:${color}">${tag}</span></h4>
     <div class="desc">${desc}</div>
+    <div class="box-anno">${selAnnoHTML(kind)}${kind!=='buste'
+      ? `<span class="anno-n">le righe di altri anni non entrano qui</span>`
+      : ''}</div>
     ${monthSel}
     <div class="drop" id="drop-${kind}"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4l4 4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><b>Trascina qui o clicca</b><small>${kind==='buste'?'uno o più PDF':'file Excel o CSV'}</small><input type="file" id="file-${kind}" accept="${accept}" ${multiple} style="display:none"></div>
     <div id="body-${kind}"></div>
-    ${mancanzeHTML(BERSAGLIO[kind])}
-    ${kind==='buste' ? coverHTML('buste') : `
-      <div class="cop-t">Mese per mese</div>${coverHTML(BERSAGLIO[kind])}
-      <div class="cop-t">Settimana per settimana</div>${schemaSettimane(BERSAGLIO[kind])}`}
+    ${mancanzeHTML(BERSAGLIO[kind], annoDelBox(kind))}
+    ${kind==='buste' ? coverHTML('buste', annoDelBox('buste')) : `
+      <div class="cop-t">Mese per mese \u00b7 ${annoDelBox(kind)}</div>${coverHTML(BERSAGLIO[kind], annoDelBox(kind))}
+      <div class="cop-t">Settimana per settimana \u00b7 ${annoDelBox(kind)}</div>${schemaSettimane(BERSAGLIO[kind], annoDelBox(kind))}`}
   </div>`;
 }
 function bindUploads(root){
+  root.querySelectorAll('[data-annobox]').forEach(sl=>
+    sl.addEventListener('change',e=>setAnnoBox(sl.dataset.annobox, e.target.value)));
   ['emesse','ricevute','buste','flussi'].forEach(kind=>{
     const drop=root.querySelector('#drop-'+kind), inp=root.querySelector('#file-'+kind);
     if(!drop)return;
@@ -2942,7 +3107,15 @@ function bindUploads(root){
   });
 }
 function goView(v){state.view=v;render();window.scrollTo({top:0,behavior:'smooth'});}
-function resetCo(){if(!confirm('Azzerare tutti i dati caricati per '+DATA[state.co].short+'? Verranno rimossi tutti i file e i mesi torneranno ai valori del previsionale/Excel.'))return;STORE[state.co]={ricavi:{},costiOper:{},buste:{},flussi:{},uploads:[]};EDITING=null;saveStore();render();}
+/* applicare un file di un altro anno porta l'app su quell'anno: il
+   risultato va visto dove è finito, non dove si stava guardando */
+function vaiAllAnno(y){ y=annoValido(y); if(y!==state.anno){ state.anno=y;
+  try{ localStorage.setItem(K_ANNO,String(y)); }catch(e){} } }
+function setAnno(y){ vaiAllAnno(y); EDITING=null; render(); window.scrollTo({top:0,behavior:'smooth'}); }
+function resetCo(){
+  if(!confirm('Azzerare i dati caricati del '+ANNO()+' per '+DATA[state.co].short+'? Verranno rimossi i file e i mesi di quell\u2019anno; gli altri anni restano.'))return;
+  STORE[state.co].anni[String(ANNO())]=annoVuoto();
+  EDITING=null;saveStore();render();}
 
 /* ---- file handling ---- */
 /* il nome del riquadro, uguale a quello delle altre app */
@@ -2950,7 +3123,7 @@ const PREV_BOX={emesse:'emesse', ricevute:'ricevute', buste:'buste', flussi:'ban
 function inArchivio(kind,f,months){
   if(!window.FluentArchivio||!f) return;
   FluentArchivio.registra({ box:PREV_BOX[kind]||kind, file:f, da:'previsionale',
-    mesi:Object.keys(months||{}).map(i=>YEAR+'-'+String(+i+1).padStart(2,'0')) });
+    mesi:Object.keys(months||{}).map(i=>ANNO()+'-'+String(+i+1).padStart(2,'0')) });
 }
 /* Quello che hanno caricato le altre app, senza doverlo ricaricare.
 
@@ -2996,7 +3169,7 @@ function parseFatture(kind,fname,bytes){
   const rows=aoa.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''));
   const dateGuess=guessCol(headers,['data','emiss','competenz','doc']);
   const amtGuess=guessCol(headers,['imponibile','totale','importo','netto','lordo']);
-  PARSE[kind]={fname,headers,rows,dateIdx:dateGuess>=0?dateGuess:0,amtIdx:amtGuess>=0?amtGuess:Math.min(1,headers.length-1)};
+  PARSE[kind]={kind,fname,headers,rows,dateIdx:dateGuess>=0?dateGuess:0,amtIdx:amtGuess>=0?amtGuess:Math.min(1,headers.length-1)};
   renderFatturePreview(kind);
 }
 function guessCol(headers,keys){for(let i=0;i<headers.length;i++){const h=headers[i].toLowerCase();for(const k of keys)if(h.includes(k))return i;}return -1;}
@@ -3054,7 +3227,7 @@ function parseDate(v){
     if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,+m[2]-1,+m[1]);}
     const ab=['gen','feb','mar','apr','mag','giu','lug','ago','set','ott','nov','dic'];
     m=s.toLowerCase().match(/(\d{1,2})[\s\-\/]*([a-z]{3,})\.?[\s\-\/]*(\d{2,4})?/); // 15 giu 2026
-    if(m){const mi=ab.indexOf(m[2].slice(0,3));if(mi>=0){let y=m[3]?+m[3]:YEAR;if(y<100)y+=2000;return new Date(y,mi,+m[1]);}}
+    if(m){const mi=ab.indexOf(m[2].slice(0,3));if(mi>=0){let y=m[3]?+m[3]:ANNO();if(y<100)y+=2000;return new Date(y,mi,+m[1]);}}
   }
   return null;
 }
@@ -3083,7 +3256,7 @@ function aggregateFatture(p){
   p.rows.forEach(r=>{
     const dt=parseDate(r[p.dateIdx]);const a=parseAmount(r[p.amtIdx]);
     if(dt==null||a==null){skipped++;return;}
-    if(dt.getFullYear()!==YEAR){other++;return;}
+    if(dt.getFullYear()!==annoDelBox(p.kind)){other++;return;}
     months[dt.getMonth()]+=a;counts[dt.getMonth()]++;
     const g=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
     giorni[g]=Math.round(((giorni[g]||0)+a)*100)/100;
@@ -3103,7 +3276,7 @@ function renderFatturePreview(kind){
       <div><label>Colonna data</label><select class="sel" data-role="date">${opts(p.dateIdx)}</select></div>
       <div><label>Colonna importo</label><select class="sel" data-role="amt">${opts(p.amtIdx)}</select></div>
     </div>
-    <div class="msg ${agg.other>0?'warn':'ok'}">${p.fname} · ${p.rows.length} righe · ${totFound?eur(totFound):'0 €'} nel 2026${agg.other?` · ${agg.other} righe di altri anni ignorate`:''}${agg.skipped?` · ${agg.skipped} righe non lette`:''}</div>
+    <div class="msg ${agg.other>0?'warn':'ok'}">${p.fname} · ${p.rows.length} righe · ${totFound?eur(totFound):'0 €'} nel ${annoDelBox(kind)}${agg.other?` · <b>${agg.other} righe di altri anni</b> lasciate fuori: per caricarle scegli il loro anno qui sopra`:''}${agg.skipped?` · ${agg.skipped} righe non lette`:''}</div>
     <div class="prev"><table class="prev-table"><thead><tr><th>Mese</th><th class="r">Fatt.</th><th class="r">Importo €</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="actions"><button class="btn btn-primary" data-role="apply">Applica al consuntivo</button><button class="btn btn-ghost" data-role="cancel">Annulla</button></div>`;
   body.querySelectorAll('select[data-role]').forEach(sel=>sel.addEventListener('change',()=>{const r=sel.dataset.role;if(r==='date')p.dateIdx=+sel.value;else p.amtIdx=+sel.value;renderFatturePreview(kind);}));
@@ -3126,6 +3299,7 @@ function renderFatturePreview(kind){
       giorni[g]=Math.round(agg.giorni[g]*k*100)/100;
     }
     chiediModo(body,state.co,target,months,modo=>{
+      vaiAllAnno(annoDelBox(kind));
       addUpload(state.co,kind,target,p.fname,months,null,modo,giorni,agg.periodo);
       PARSE[kind]=null;render();
       const che=kind==='emesse'?'ricavi':'costi operativi';
@@ -3190,16 +3364,19 @@ function parseFlussi(fname,bytes){
   const rows=aoa.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''));
   const dateIdx=detectDateColumn(headers,rows);
   const amt=detectAmountCols(headers,rows,dateIdx>=0?dateIdx:0);
-  PARSE.flussi=Object.assign({fname,headers,rows,dateIdx:dateIdx>=0?dateIdx:0},amt);
+  PARSE.flussi=Object.assign({kind:'flussi',fname,headers,rows,dateIdx:dateIdx>=0?dateIdx:0},amt);
   renderFlussiPreview();
 }
 function aggregateFlussi(p){
   const inn=Array(12).fill(0),out=Array(12).fill(0),cnt=Array(12).fill(0),years={},weeks={};
-  let skipped=0,noDate=0;
+  let skipped=0,noDate=0,other=0;
   p.rows.forEach(r=>{
     const dt=parseDate(r[p.dateIdx]); const mi=dt?dt.getMonth():bucketMonth(r[p.dateIdx]);
     if(mi==null){noDate++;return;}
     const yr=dt?dt.getFullYear():bucketYear(r[p.dateIdx]); if(yr)years[yr]=(years[yr]||0)+1;
+    /* un movimento di un altro anno non va nei dodici mesi di questo:
+       prima ci finiva, e il mese usciva gonfiato senza dirlo */
+    if(yr && yr!==annoDelBox('flussi')){ other++; return; }
     let amt=null;
     if(p.mode==='signed'){ if(p.signedIdx<0){skipped++;return;} const a=parseAmount(r[p.signedIdx]); if(a==null){skipped++;return;} amt=a;
       if(a>=0)inn[mi]+=a; else out[mi]+=-a; cnt[mi]++;
@@ -3216,11 +3393,11 @@ function aggregateFlussi(p){
   /* il periodo che l'estratto copre, dalla prima all'ultima data */
   let dal=null, al=null;
   p.rows.forEach(r=>{
-    const dt=parseDate(r[p.dateIdx]); if(!dt||dt.getFullYear()!==YEAR) return;
+    const dt=parseDate(r[p.dateIdx]); if(!dt||dt.getFullYear()!==annoDelBox(p.kind)) return;
     const g=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
     if(dal===null||g<dal)dal=g; if(al===null||g>al)al=g;
   });
-  return {inn,out,cnt,skipped,noDate,years,weeks,periodo:dal?{dal,al}:null};
+  return {inn,out,cnt,skipped,noDate,other,years,weeks,periodo:dal?{dal,al}:null};
 }
 function renderFlussiPreview(){
   const p=PARSE.flussi,body=document.getElementById('body-flussi');if(!p||!body)return;
@@ -3236,7 +3413,7 @@ function renderFlussiPreview(){
   body.innerHTML=`
     <div class="map-row"><div><label>Colonna data movimento</label><select class="sel" data-role="date">${opt(p.dateIdx)}</select></div><div><label>Tipo importi</label><select class="sel" data-role="mode"><option value="signed" ${p.mode==='signed'?'selected':''}>Importo unico con segno</option><option value="two" ${p.mode==='two'?'selected':''}>Entrate + Uscite separate</option></select></div></div>
     ${amtControls}
-    <div class="msg ${multiYr||agg.noDate>p.rows.length*0.5?'warn':'ok'}">${p.fname} · ${mov} movimenti letti${yrTxt} · entrate ${eur(ti)} · uscite ${eur(to)}${agg.noDate?` · ${agg.noDate} righe senza data ignorate`:''}${agg.skipped?` · ${agg.skipped} senza importo`:''}${multiYr?' · attenzione: date di anni diversi':''}</div>
+    <div class="msg ${multiYr||agg.noDate>p.rows.length*0.5?'warn':'ok'}">${p.fname} · ${mov} movimenti letti${yrTxt} · entrate ${eur(ti)} · uscite ${eur(to)}${agg.noDate?` · ${agg.noDate} righe senza data ignorate`:''}${agg.skipped?` · ${agg.skipped} senza importo`:''}${agg.other?` · <b>${agg.other} righe di altri anni</b> lasciate fuori: per caricarle scegli il loro anno qui sopra`:''}${multiYr&&!agg.other?' · attenzione: date di anni diversi':''}</div>
     <div class="prev"><table class="prev-table"><thead><tr><th>Mese</th><th class="r">Mov.</th><th class="r">Entrate</th><th class="r">Uscite</th><th class="r">Saldo</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="actions"><button class="btn btn-primary" data-role="apply">Applica alla cassa</button><button class="btn btn-ghost" data-role="cancel">Annulla</button></div>`;
   body.querySelectorAll('select[data-role]').forEach(sel=>sel.addEventListener('change',()=>{const r=sel.dataset.role;if(r==='date')p.dateIdx=+sel.value;else if(r==='mode')p.mode=sel.value;else if(r==='signed')p.signedIdx=+sel.value;else if(r==='in')p.inIdx=+sel.value;else if(r==='out')p.outIdx=+sel.value;renderFlussiPreview();}));
@@ -3246,6 +3423,7 @@ function renderFlussiPreview(){
     const months={}; let n=0;
     for(let i=0;i<12;i++){const iIn=body.querySelector(`input[data-fi="in"][data-mi="${i}"]`).value.trim();const iOut=body.querySelector(`input[data-fi="out"][data-mi="${i}"]`).value.trim();if(iIn===''&&iOut==='')continue;months[i]={in:Math.round((parseFloat(iIn)||0)*100)/100,out:Math.round((parseFloat(iOut)||0)*100)/100};n++;}
     chiediModo(body,state.co,'flussi',months,modo=>{
+      vaiAllAnno(annoDelBox('flussi'));
       addUpload(state.co,'flussi','flussi',p.fname,months,agg.weeks,modo,null,agg.periodo);
       PARSE.flussi=null;render();
       const come=modo==='somma'?'sommati a quello che c\u2019era':'al posto di quello che c\u2019era';
@@ -3380,6 +3558,7 @@ function renderBustePreview(){
     const label=p.files.length===1?p.files[0].name:`${p.files.length} cedolini · ${MESI_FULL[mi]}`;
     const mesiB={[mi]:Math.round(t*100)/100};
     chiediModo(body,state.co,'buste',mesiB,modo=>{
+      vaiAllAnno(annoDelBox('buste'));
       addUpload(state.co,'buste','buste',label,mesiB,null,modo);
       PARSE.buste=null; render();
       const come=modo==='somma'?'aggiunto a quello che c\u2019era':'al posto di quello che c\u2019era';
@@ -3390,12 +3569,19 @@ function renderBustePreview(){
 function msgBox(kind,cls,txt){const b=document.getElementById('body-'+kind);if(b)b.innerHTML=`<div class="msg ${cls}">${txt}</div>`;}
 
 /* ================= FILE CARICATI ================= */
+/* quanti file ci sono in tutto: il backup porta via tutte le annate,
+   non solo quella aperta */
+function quantiFile(c){
+  if(!c) return 0;
+  if(c.anni) return Object.keys(c.anni).reduce((a,y)=>a+((c.anni[y].uploads||[]).length),0);
+  return (c.uploads||[]).length;     /* un backup di prima della divisione per anno */
+}
 function backupPanelHTML(){
-  const files=STORE.sanitech.uploads.length+STORE.nsa.uploads.length;
+  const files=quantiFile(STORE.sanitech)+quantiFile(STORE.nsa);
   let imp='';
   if(IMPORT_PENDING){
     const inc=migrate(JSON.parse(JSON.stringify(IMPORT_PENDING.data||{})));
-    const s=(inc.sanitech&&inc.sanitech.uploads.length)||0, n=(inc.nsa&&inc.nsa.uploads.length)||0;
+    const s=quantiFile(inc.sanitech), n=quantiFile(inc.nsa);
     const when=IMPORT_PENDING.exportedAt?new Date(IMPORT_PENDING.exportedAt).toLocaleString('it-IT'):'data sconosciuta';
     imp=`<div class="import-box">
       <div class="msg ok">Backup del ${when} · Sanitech: ${s} file · NSA: ${n} file. Come vuoi applicarlo a questo dispositivo?</div>
@@ -3424,7 +3610,7 @@ if (window.FluentNuvola) FluentNuvola.init({
 });
 
 function viewFileCaricati(d){
-  const ups=STORE[state.co].uploads.slice().sort((a,b)=>b.ts-a.ts);
+  const ups=AN().uploads.slice().sort((a,b)=>b.ts-a.ts);
   if(!ups.length){
     return backupPanelHTML()+`<div class="panel"><div class="empty"><div class="ic" style="background:var(--ink-100)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--ink-400)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:22px;height:22px"><path d="M4 4h6l2 2h8v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2z"/></svg></div><h3>Nessun file caricato per ${DATA[state.co].short}</h3><p>Carica fatture, buste o flussi dalla scheda Aggiornamento — oppure importa un backup qui sopra.</p><button class="btn btn-primary" onclick="goView('aggiornamento')">Vai in Aggiornamento →</button></div></div>`;
   }
@@ -3464,7 +3650,7 @@ function viewFileCaricati(d){
 }
 function uploadTotalsByTarget(){
   const t={ricavi:0,costiOper:0,buste:0,flussi:0};
-  STORE[state.co].uploads.forEach(u=>{t[u.target]+=fileTotal(u);});
+  AN().uploads.forEach(u=>{t[u.target]+=fileTotal(u);});
   return t;
 }
 /* ---- backup: esporta / importa ---- */
@@ -3496,9 +3682,15 @@ function applyImport(mode){
     if(mode==='replace'){
       STORE[co]=src; // oggetto completo: obiettivi, saldo iniziale, accantonamenti, file caricati
     }else{
-      const have=new Set(STORE[co].uploads.map(u=>u.id));
-      (src.uploads||[]).forEach(u=>{if(!have.has(u.id))STORE[co].uploads.push(u);});
-      for(const kind of ['iva','tfr']){const s=(src.accantonamenti&&src.accantonamenti[kind])||{},cur=STORE[co].accantonamenti[kind];for(const m in s){if(!hasOv(cur,m))cur[m]=s[m];}}
+      /* si fondono anno per anno: un backup può portare annate che qui non ci sono */
+      Object.keys(src.anni||{}).forEach(y=>{
+        const dentro=AN(co,y), fuori=sistemaAnno(src.anni[y]);
+        const have=new Set(dentro.uploads.map(u=>u.id));
+        fuori.uploads.forEach(u=>{if(!have.has(u.id))dentro.uploads.push(u);});
+        for(const kind of ['iva','tfr']){const s2=fuori.accantonamenti[kind]||{},cur=dentro.accantonamenti[kind];
+          for(const m in s2){if(!hasOv(cur,m))cur[m]=s2[m];}}
+        if(dentro.saldoIniziale==null && fuori.saldoIniziale!=null) dentro.saldoIniziale=fuori.saldoIniziale;
+      });
     }
     recomputeOverrides(co);
   }
@@ -3528,15 +3720,15 @@ function bindFileActions(root){
   root.querySelectorAll('[data-edit]').forEach(b=>b.addEventListener('click',()=>{EDITING=EDITING===b.dataset.edit?null:b.dataset.edit;render();}));
   root.querySelectorAll('[data-cancel]').forEach(b=>b.addEventListener('click',()=>{EDITING=null;render();}));
   root.querySelectorAll('[data-del]').forEach(b=>b.addEventListener('click',()=>{
-    const id=b.dataset.del, u=STORE[state.co].uploads.find(x=>x.id===id);
+    const id=b.dataset.del, u=AN().uploads.find(x=>x.id===id);
     if(!u)return;
     if(!confirm(`Eliminare "${u.filename}"? I mesi interessati torneranno al valore precedente (altro file o previsionale).`))return;
-    STORE[state.co].uploads=STORE[state.co].uploads.filter(x=>x.id!==id);
+    AN().uploads=AN().uploads.filter(x=>x.id!==id);
     if(EDITING===id)EDITING=null;
     recomputeOverrides(state.co);saveStore();render();
   }));
   root.querySelectorAll('[data-save]').forEach(b=>b.addEventListener('click',()=>{
-    const id=b.dataset.save, u=STORE[state.co].uploads.find(x=>x.id===id);
+    const id=b.dataset.save, u=AN().uploads.find(x=>x.id===id);
     if(!u)return;
     const ed=b.closest('.feditor'), months={};
     if(u.target==='flussi'){
