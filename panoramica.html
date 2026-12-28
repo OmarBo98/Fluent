@@ -17462,6 +17462,17 @@ function rifaiRicevute(mo){
   mo.ricevuteFile = [...new Set(docs.map(d => d.f).filter(Boolean))];
 }
 
+/* ─────────── Note di credito ───────────
+   Storna una fattura, quindi va sottratta. Il tipo lo dice il gestionale
+   nella colonna del documento, e l'importo di solito lo lascia positivo.
+
+   Moltiplicare per -1 però è fragile: se un'esportazione il segno ce
+   l'ha già, il meno per meno la rimetterebbe positiva e la nota finirebbe
+   sommata. Si forza il negativo, che è giusto in tutti e due i casi. */
+const RE_NC=/nota\s*(di\s*)?credito|^n\.?c\.?$|^nc\b|note\s*credito|accredito/i;
+function eNotaCredito(v){ const t=String(v==null?'':v).trim(); return !!t && RE_NC.test(t); }
+function segnaNC(a, nc){ const v=Number(a)||0; return nc ? -Math.abs(v) : v; }
+
 function ingestEmesse(rows, nomeFile){
   const h=rows[0];
   const ci=colIndex(h,['totale ivato']), ct=colIndex(h,['tipodocumento','tipo documento']), cd=colData(h);
@@ -17477,7 +17488,7 @@ function ingestEmesse(rows, nomeFile){
     const r=rows[i]; if(!r||r[ci]==null||r[ci]==='')continue;
     const d=toDate(r[cd]); if(!d||isNaN(d))continue;
     const key=meseDi(d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0'));
-    const tipo=(''+(r[ct]||'')).toLowerCase(); const sign=tipo.includes('credito')?-1:1;
+    const tipo=(''+(r[ct]||'')).toLowerCase(); const nc=eNotaCredito(r[ct]);
     const imp=cimp>=0?numIt(r[cimp]):null;
     const tp={};
     cand.forEach(function(c){ tp[c.col]=(''+(r[c.col]==null?'':r[c.col])).trim()||'(non indicato)'; });
@@ -17485,8 +17496,8 @@ function ingestEmesse(rows, nomeFile){
       f:file, g:d.getUTCDate(),
       num:cnum>=0?(''+(r[cnum]==null?'':r[cnum])).trim():'',
       nome:cc>=0?(''+(r[cc]||'')).trim():'',
-      ivato:r2(sign*numIt(r[ci])),
-      imp:(imp==null||!imp)?null:r2(sign*imp),
+      ivato:r2(segnaNC(numIt(r[ci]), nc)),
+      imp:(imp==null||!imp)?null:r2(segnaNC(imp, nc)),
       tipo:tipo, tp:tp, tt:titoli
     });
   }
@@ -17546,8 +17557,8 @@ function ingestRicevute(rows, nomeFile){
     const d=toDate(cellData);
     if(!d||isNaN(d)){ skip.noData++; if(skip.dataEx.length<3)skip.dataEx.push((''+(cellData==null?'(vuota)':cellData)).slice(0,20)); continue; }
     const key=meseDi(d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0'));
-    const forn=(''+cellForn).trim(); const tipo=(''+(r[ctipo]||'')).toLowerCase(); const sign=tipo.includes('credito')?-1:1;
-    const imp=sign*numIt(r[cimp]), iva=sign*numIt(r[cv]), tot=sign*numIt(r[cl]);
+    const forn=(''+cellForn).trim(); const nc=eNotaCredito(r[ctipo]);
+    const imp=segnaNC(numIt(r[cimp]),nc), iva=segnaNC(numIt(r[cv]),nc), tot=segnaNC(numIt(r[cl]),nc);
     const sc=scadenzaDi(cscad>=0?r[cscad]:null, d, cellData);
     (byMonth[key]||(byMonth[key]=[])).push({
       f:file, g:d.getUTCDate(), nome:forn,
@@ -18024,13 +18035,14 @@ function loadDemo(){
   mo.emesseLordo=DEMO.emesseLordo; mo.visite=346; mo.invoiceCosts={};
   const byS={};
   DEMO.ricevute.forEach(([forn,imp,iva,tot,tipo])=>{
-    const sign=(''+tipo).toLowerCase().includes('credito')?-1:1;
+    const nc=eNotaCredito(tipo);
     const up=forn.toUpperCase();
     const line=activeLines().find(l=>{ if(l.src!=='invoice')return false;
       const pats=(l.matchByCo&&l.matchByCo[DASH.company])||l.match;
       return Array.isArray(pats)&&pats.some(m=>up.includes(m)); });
-    if(line){ mo.invoiceCosts[line.key]=(mo.invoiceCosts[line.key]||0)+sign*tot; }
-    else { byS[forn]=byS[forn]||{imp:0,iva:0,tot:0}; byS[forn].imp+=sign*imp;byS[forn].iva+=sign*iva;byS[forn].tot+=sign*tot; }
+    if(line){ mo.invoiceCosts[line.key]=(mo.invoiceCosts[line.key]||0)+segnaNC(tot,nc); }
+    else { byS[forn]=byS[forn]||{imp:0,iva:0,tot:0};
+           byS[forn].imp+=segnaNC(imp,nc); byS[forn].iva+=segnaNC(iva,nc); byS[forn].tot+=segnaNC(tot,nc); }
   });
   mo.unassigned=Object.entries(byS).map(([k,v])=>({forn:k,...v}));
   mo.xlsEmesseName='fatture_emesse_maggio.xls'; mo.xlsRicevuteName='fatture_ricevute_maggio.xls';
@@ -18635,7 +18647,7 @@ window.FFP = {
   render: render, compute: compute, switchCompany: switchCompany,
   rileggiFile: rileggiFile, mesiSenzaDettaglio: mesiSenzaDettaglio,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
-  colIndex: colIndex, colData: colData,
+  colIndex: colIndex, colData: colData, eNotaCredito: eNotaCredito, segnaNC: segnaNC,
   scadenze: scadenze, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
   scadTogli: scadTogli, scadRimetti: scadRimetti, scadStore: scadStore,
   scadenzaDi: scadenzaDi, GG_SCADENZA: GG_SCADENZA,

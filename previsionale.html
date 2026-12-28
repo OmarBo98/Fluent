@@ -3160,6 +3160,27 @@ function handleFiles(kind,files){
   rd.onload=()=>{ try{ if(kind==='flussi')parseFlussi(f.name,new Uint8Array(rd.result)); else parseFatture(kind,f.name,new Uint8Array(rd.result)); }catch(e){ msgBox(kind,'err','Errore nella lettura del file: '+e.message);} };
   rd.readAsArrayBuffer(f);
 }
+/* ─────────── Note di credito ───────────
+   Una nota di credito storna una fattura: va SOTTRATTA, non sommata.
+   Il gestionale la scrive nella colonna del tipo documento — «Nota di
+   credito», «NC», «Nota credito» — e l'importo lo lascia positivo.
+
+   Non si moltiplica per -1 alla cieca: se un'esportazione il segno ce
+   l'ha già, moltiplicare lo rimetterebbe positivo e la nota verrebbe
+   sommata. Si forza il negativo, che è giusto in tutti e due i casi. */
+const RE_NC=/nota\s*(di\s*)?credito|^n\.?c\.?$|^nc\b|note\s*credito|accredito/i;
+function eNotaCredito(v){ const t=String(v==null?'':v).trim(); return !!t && RE_NC.test(t); }
+function conSegno(a, tipoCella){ return eNotaCredito(tipoCella) ? -Math.abs(a) : a; }
+/* la colonna del tipo: nome esatto prima, poi un «tipo» qualsiasi */
+function guessTipoCol(headers){
+  const h=headers.map(x=>String(x||'').toLowerCase().trim());
+  for(const nome of ['tipodocumento','tipo documento','tipo doc','tipo'])
+    { const i=h.indexOf(nome); if(i>=0) return i; }
+  for(let i=0;i<h.length;i++) if(/tipo\s*(documento|doc)/.test(h[i])) return i;
+  for(let i=0;i<h.length;i++) if(/^tipo/.test(h[i])) return i;
+  return -1;
+}
+
 function parseFatture(kind,fname,bytes){
   const aoa=fileToAOA(bytes);
   // find header row = row (first 12) with most textual cells
@@ -3169,7 +3190,8 @@ function parseFatture(kind,fname,bytes){
   const rows=aoa.slice(hi+1).filter(r=>r&&r.some(c=>c!=null&&c!==''));
   const dateGuess=guessCol(headers,['data','emiss','competenz','doc']);
   const amtGuess=guessCol(headers,['imponibile','totale','importo','netto','lordo']);
-  PARSE[kind]={kind,fname,headers,rows,dateIdx:dateGuess>=0?dateGuess:0,amtIdx:amtGuess>=0?amtGuess:Math.min(1,headers.length-1)};
+  PARSE[kind]={kind,fname,headers,rows,dateIdx:dateGuess>=0?dateGuess:0,
+    amtIdx:amtGuess>=0?amtGuess:Math.min(1,headers.length-1), tipoIdx:guessTipoCol(headers)};
   renderFatturePreview(kind);
 }
 function guessCol(headers,keys){for(let i=0;i<headers.length;i++){const h=headers[i].toLowerCase();for(const k of keys)if(h.includes(k))return i;}return -1;}
@@ -3252,17 +3274,19 @@ function aggregateFatture(p){
      l'app non sa piu' dire quali settimane ha gia' letto — e la data di
      ogni riga, qui, ce l'abbiamo in mano. Costa qualche centinaio di
      numeri per file. */
-  const giorni={}; let dal=null, al=null;
+  const giorni={}; let dal=null, al=null; let nc=0, ncTot=0;
   p.rows.forEach(r=>{
-    const dt=parseDate(r[p.dateIdx]);const a=parseAmount(r[p.amtIdx]);
+    const dt=parseDate(r[p.dateIdx]);let a=parseAmount(r[p.amtIdx]);
     if(dt==null||a==null){skipped++;return;}
     if(dt.getFullYear()!==annoDelBox(p.kind)){other++;return;}
+    /* la nota di credito storna: entra col segno meno */
+    if(p.tipoIdx>=0 && eNotaCredito(r[p.tipoIdx])){ a=-Math.abs(a); nc++; ncTot+=a; }
     months[dt.getMonth()]+=a;counts[dt.getMonth()]++;
     const g=dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
     giorni[g]=Math.round(((giorni[g]||0)+a)*100)/100;
     if(dal===null||g<dal)dal=g; if(al===null||g>al)al=g;
   });
-  return {months,counts,skipped,other,giorni,periodo:dal?{dal,al}:null};
+  return {months,counts,skipped,other,giorni,nc,ncTot,periodo:dal?{dal,al}:null};
 }
 function renderFatturePreview(kind){
   const p=PARSE[kind]; const body=document.getElementById('body-'+kind); if(!p||!body)return;
@@ -3275,11 +3299,15 @@ function renderFatturePreview(kind){
     <div class="map-row">
       <div><label>Colonna data</label><select class="sel" data-role="date">${opts(p.dateIdx)}</select></div>
       <div><label>Colonna importo</label><select class="sel" data-role="amt">${opts(p.amtIdx)}</select></div>
+      <div><label>Tipo documento</label><select class="sel" data-role="tipo">
+        <option value="-1"${p.tipoIdx<0?' selected':''}>— nessuna —</option>${opts(p.tipoIdx)}</select></div>
     </div>
-    <div class="msg ${agg.other>0?'warn':'ok'}">${p.fname} · ${p.rows.length} righe · ${totFound?eur(totFound):'0 €'} nel ${annoDelBox(kind)}${agg.other?` · <b>${agg.other} righe di altri anni</b> lasciate fuori: per caricarle scegli il loro anno qui sopra`:''}${agg.skipped?` · ${agg.skipped} righe non lette`:''}</div>
+    <div class="msg ${agg.other>0?'warn':'ok'}">${p.fname} · ${p.rows.length} righe · ${totFound?eur(totFound):'0 €'} nel ${annoDelBox(kind)}${agg.other?` · <b>${agg.other} righe di altri anni</b> lasciate fuori: per caricarle scegli il loro anno qui sopra`:''}${agg.skipped?` · ${agg.skipped} righe non lette`:''}${
+      agg.nc?` · <b>${agg.nc===1?'1 nota di credito sottratta':agg.nc+' note di credito sottratte'}</b>, ${eur(agg.ncTot)}`
+            :(p.tipoIdx<0?` · <span title="Senza la colonna del tipo documento una nota di credito verrebbe sommata invece che sottratta">nessuna colonna «tipo documento»: se il file ne ha una, sceglila qui sopra</span>`:'')}</div>
     <div class="prev"><table class="prev-table"><thead><tr><th>Mese</th><th class="r">Fatt.</th><th class="r">Importo €</th></tr></thead><tbody>${rows}</tbody></table></div>
     <div class="actions"><button class="btn btn-primary" data-role="apply">Applica al consuntivo</button><button class="btn btn-ghost" data-role="cancel">Annulla</button></div>`;
-  body.querySelectorAll('select[data-role]').forEach(sel=>sel.addEventListener('change',()=>{const r=sel.dataset.role;if(r==='date')p.dateIdx=+sel.value;else p.amtIdx=+sel.value;renderFatturePreview(kind);}));
+  body.querySelectorAll('select[data-role]').forEach(sel=>sel.addEventListener('change',()=>{const r=sel.dataset.role;if(r==='date')p.dateIdx=+sel.value;else if(r==='tipo')p.tipoIdx=+sel.value;else p.amtIdx=+sel.value;renderFatturePreview(kind);}));
   body.querySelector('[data-role="cancel"]').addEventListener('click',()=>{PARSE[kind]=null;render();});
   body.querySelector('[data-role="apply"]').addEventListener('click',()=>{
     const target=kind==='emesse'?'ricavi':'costiOper';
