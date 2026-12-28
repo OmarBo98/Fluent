@@ -1403,6 +1403,18 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
 .up-card:has(> div[id^="body-"]:not(:empty)){grid-column:1/-1}
 /* cosa manca: una riga, non una griglia da interpretare */
 /* l'anno: in cima accanto allo switch, e dentro ogni riquadro */
+/* le caselle del previsionale che si possono scrivere */
+.p27-in{width:100%;max-width:120px;text-align:right;font-family:var(--mono);font-size:12.5px;
+  border:1px solid transparent;border-radius:7px;padding:4px 7px;background:transparent;
+  color:var(--ink-800)}
+.p27-in:hover{border-color:var(--line);background:#fff}
+.p27-in:focus{border-color:var(--emerald-400);background:#fff;outline:none}
+.p27-in.mano{background:var(--emerald-50);border-color:var(--emerald-200);font-weight:650;
+  color:var(--emerald-700)}
+tr.p27-riga-mano td:first-child{box-shadow:inset 3px 0 0 var(--emerald-400)}
+.p27-undo{border:none;background:none;cursor:pointer;color:var(--ink-400);font-size:13px;
+  padding:0 3px;line-height:1}
+.p27-undo:hover{color:var(--ink-800)}
 .anno-top{display:flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-500);
   background:#fff;border:1px solid var(--line);border-radius:10px;padding:4px 10px 4px 12px}
 .anno-top .sel{border:none;background:none;font-family:var(--mono);font-size:13px;
@@ -1688,6 +1700,10 @@ function migrate(s){
     if(!c.anni[String(ANNO_BASE)]) c.anni[String(ANNO_BASE)]=annoVuoto();
     if(!c.objectives) c.objectives={...OBJ_DEF[co]};
     c.strategie=c.strategie||{};
+    /* il previsionale ritoccato a mano, anno per anno. Sta fuori dagli
+       anni insieme a obiettivi e strategie: «Azzera dati caricati» toglie
+       i file di un'annata, non il piano che ci si è messi a scrivere. */
+    c.piani=c.piani||{};
   }
   return s;
 }
@@ -1931,6 +1947,46 @@ function getCassaWeekly(co){
   return {rows, obj, open, hasData:keys.length>0};
 }
 
+/* ─────────── Il previsionale ritoccato a mano ───────────
+   Il piano di partenza è quello calcolato nel file (`prev26`, `prev27`).
+   Omar può correggerlo mese per mese quando vuole: le correzioni stanno
+   in `STORE[co].piani[anno]`, una casella per mese e per voce, e `null`
+   dove non si è toccato niente. Così si vede sempre che cosa è stato
+   cambiato e si può rimettere il valore di partenza.
+
+   Cambiare il piano cambia il metro: il confronto previsto/consuntivo,
+   gli scostamenti e i riquadri in alto leggono già da qui. */
+function pianoVuoto(){ return { ricavi:Array(12).fill(null),
+                                costiMain:Array(12).fill(null),
+                                costiBuste:Array(12).fill(null) }; }
+/* in lettura non si scrive niente nello store: un anno che nessuno ha
+   ritoccato non deve lasciare un piano vuoto dietro di sé */
+function pianoDi(co, anno, crea){
+  const c=STORE[co||state.co]; if(!c) return pianoVuoto();
+  const k=String(annoValido(anno!==undefined?anno:state.anno));
+  let p2=c.piani[k];
+  if(!p2){ if(!crea) return pianoVuoto(); p2=c.piani[k]=pianoVuoto(); }
+  ['ricavi','costiMain','costiBuste'].forEach(v=>{
+    if(!Array.isArray(p2[v])||p2[v].length!==12) p2[v]=Array(12).fill(null);
+  });
+  return p2;
+}
+/* la base col ritocco sopra */
+function conPiano(base, co, anno, voce){
+  const p2=pianoDi(co,anno)[voce]||[];
+  return (base||ZERI12()).map((x,i)=> p2[i]==null ? x : p2[i]);
+}
+function setPiano(co, anno, voce, mese, val){
+  const p2=pianoDi(co,anno,true);
+  p2[voce][mese] = (val===''||val==null||isNaN(val)) ? null : Math.round(Number(val)*100)/100;
+  saveStore();
+}
+function pianoRitoccato(co, anno){
+  const p2=pianoDi(co,anno);
+  return ['ricavi','costiMain','costiBuste'].reduce((n,v)=>n+p2[v].filter(x=>x!=null).length,0);
+}
+function azzeraPiano(co, anno){ STORE[co||state.co].piani[String(annoValido(anno!==undefined?anno:state.anno))]=pianoVuoto(); saveStore(); }
+
 /* ─────────── Il riferimento dell'anno aperto ───────────
    Ogni anno ha un metro diverso con cui confrontare quello che si carica:
 
@@ -1946,16 +2002,24 @@ function getCassaWeekly(co){
 const ZERI12=()=>[null,null,null,null,null,null,null,null,null,null,null,null];
 function serieAnno(d){
   const y=ANNO(), st=String(y);
+  /* un previsionale ritoccato a mano prende il posto di quello calcolato */
+  const conMano=(ric,mai,bus,et,am,prog)=>{
+    const R=conPiano(ric,state.co,y,'ricavi'),
+          M=conPiano(mai,state.co,y,'costiMain'),
+          B2=conPiano(bus,state.co,y,'costiBuste');
+    const n=pianoRitoccato(state.co,y);
+    return { et:et+(n?' · ritoccato':''), prev:true, actualMonths:am, mano:n,
+             ricavi:R, costiMain:M, costiBuste:B2,
+             costiTot:M.map((x,i)=>(x||0)+(B2[i]||0)),
+             pRicavi:prog[0], pOper:prog[1], pBuste:prog[2] };
+  };
   if(y===ANNO_BASE)
-    return { et:'Previsto 2026', prev:true, actualMonths:d.actualMonths,
-             ricavi:d.ricavi.prev26, costiTot:d.costiTot.prev26,
-             costiMain:d.costiMain.prev26, costiBuste:d.costiBuste.prev26,
-             pRicavi:d.ricavi.prog26, pOper:d.costiMain.prog26, pBuste:d.costiBuste.prog26 };
+    return conMano(d.ricavi.prev26, d.costiMain.prev26, d.costiBuste.prev26,
+                   'Previsto 2026', d.actualMonths,
+                   [d.ricavi.prog26, d.costiMain.prog26, d.costiBuste.prog26]);
   if(y===ANNO_BASE+1 && d.ricavi.prev27)
-    return { et:'Previsto 2027', prev:true, actualMonths:0,
-             ricavi:d.ricavi.prev27, costiTot:d.costiTot.prev27,
-             costiMain:d.costiMain.prev27, costiBuste:d.costiBuste.prev27,
-             pRicavi:ZERI12(), pOper:ZERI12(), pBuste:ZERI12() };
+    return conMano(d.ricavi.prev27, d.costiMain.prev27, d.costiBuste.prev27,
+                   'Previsto 2027', 0, [ZERI12(), ZERI12(), ZERI12()]);
   if(d.ricavi[st] || d.costiTot[st])
     return { et:'Consuntivo '+y, prev:false, storico:true, actualMonths:12,
              ricavi:d.ricavi[st]||ZERI12(), costiTot:d.costiTot[st]||ZERI12(),
@@ -2202,6 +2266,7 @@ function render(){
          if(window.FluentNuvola) FluentNuvola.mostra('fnNuvola');
          if(window.FluentDeposito) FluentDeposito.mostra('fdDeposito'); }
   drawQueued(); bindLegends(V);
+  if(state.view==='prev27')bindPiano(V);
   if(state.view==='aggiornamento')bindUploads(V);
   if(state.view==='file')bindFileActions(V);
   document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));
@@ -2473,8 +2538,14 @@ function baseMese(serie, i){
   return mediana(ANNI_BASE.map(a => (serie[a] && serie[a][i]) || 0));
 }
 
+const ANNO_PIANO=ANNO_BASE+1;        /* la scheda è quella del 2027 */
 function viewPrev27(d){
-  const ric = d.ricavi.prev27, mai = d.costiMain.prev27, bus = d.costiBuste.prev27;
+  const AP=ANNO_PIANO, P=pianoDi(state.co,AP);
+  const base={ricavi:d.ricavi.prev27, costiMain:d.costiMain.prev27, costiBuste:d.costiBuste.prev27};
+  const ric = conPiano(base.ricavi,state.co,AP,'ricavi'),
+        mai = conPiano(base.costiMain,state.co,AP,'costiMain'),
+        bus = conPiano(base.costiBuste,state.co,AP,'costiBuste');
+  const toccati = pianoRitoccato(state.co,AP);
   const tot = mai.map((x,i)=>x+bus[i]);
   const mar = ric.map((x,i)=>x-tot[i]);
   let c=0; const cum = mar.map(x=>(c+=x));
@@ -2485,13 +2556,21 @@ function viewPrev27(d){
      qualcosa che non è mai successo */
   const bR = MESI.map((_,i)=>baseMese(d.ricavi,i));
   const kR = sum(ric)/sum(bR);
+  const cella=(voce,i,val)=>`<td class="r"><input class="p27-in${P[voce][i]!=null?' mano':''}"
+      type="text" inputmode="decimal" data-p27="${voce}" data-m="${i}"
+      value="${fmtIn(val)}" title="${P[voce][i]!=null
+        ? 'Scritto da te. Il valore di partenza era '+eur(base[voce][i])
+        : 'Valore di partenza. Scrivine un altro per cambiarlo'}"></td>`;
   const righe = MESI.map((m,i)=>{
     const atteso = bR[i]*kR, sc = atteso ? (ric[i]-atteso)/atteso : 0;
-    return `<tr>
-      <td><b>${MESI_FULL[i]}</b></td>
-      <td class="r">${eur(ric[i])}</td>
-      <td class="r">${eur(mai[i])}</td>
-      <td class="r">${eur(bus[i])}</td>
+    const manoRiga = ['ricavi','costiMain','costiBuste'].some(v=>P[v][i]!=null);
+    return `<tr class="${manoRiga?'p27-riga-mano':''}">
+      <td><b>${MESI_FULL[i]}</b>${manoRiga
+        ? ` <button class="p27-undo" data-p27undo="${i}" title="Rimetti i valori di partenza di ${MESI_FULL[i]}">\u21ba</button>`
+        : ''}</td>
+      ${cella('ricavi',i,ric[i])}
+      ${cella('costiMain',i,mai[i])}
+      ${cella('costiBuste',i,bus[i])}
       <td class="r">${eur(tot[i])}</td>
       <td class="r" style="color:${mar[i]>=0?'#047857':'#be123c'}">${eur(mar[i])}</td>
       <td class="r" style="color:${cum[i]>=0?'var(--ink-500)':'#be123c'}">${eur(cum[i])}</td>
@@ -2539,7 +2618,11 @@ function viewPrev27(d){
 
   <div class="panel">
     <div class="panel-head"><div><h3>Mese per mese</h3>
-      <p>Ricavi, le due famiglie di costo, e il margine del mese e cumulato</p></div></div>
+      <p>Ricavi, le due famiglie di costo, e il margine del mese e cumulato.
+         <b>I numeri si possono scrivere</b>: quello che cambi vale da subito,
+         anche per il confronto col consuntivo.</p></div>
+      ${toccati?`<button class="btn btn-ghost" data-p27reset="1">Rimetti il piano di partenza
+         <span class="sm mut">(${toccati} ${toccati===1?'valore cambiato':'valori cambiati'})</span></button>`:''}</div>
     <table class="dtable">
       <thead><tr><th>Mese</th><th class="r">Ricavi</th><th class="r">Fatture passive</th>
         <th class="r">Buste</th><th class="r">Costi totali</th>
@@ -2570,6 +2653,46 @@ function viewPrev27(d){
       <p>Dove l'anno è in rosso e dove rientra</p></div></div>
     <div id="p27cum"></div>
   </div>`;
+}
+
+/* il numero come si scrive in una casella: senza simbolo, coi punti */
+const fmtIn=n=>(n==null||isNaN(n))?'':new Intl.NumberFormat('it-IT',
+  {maximumFractionDigits:0,useGrouping:'always'}).format(Math.round(Number(n)));
+
+/* ─── scrivere nel previsionale ───
+   Si salva quando si esce dalla casella o si preme Invio, non a ogni
+   tasto: se no basta cancellare una cifra per far ricalcolare tutto su
+   un numero mezzo scritto. */
+function bindPiano(root){
+  const AP=ANNO_PIANO;
+  root.querySelectorAll('input[data-p27]').forEach(inp=>{
+    /* la voce è lo stesso nome che ha in DATA: ricavi, costiMain, costiBuste */
+    const salva=()=>{
+      const voce=inp.dataset.p27, m=+inp.dataset.m;
+      const base=(DATA[state.co][voce].prev27||[])[m];
+      const t=inp.value.trim();
+      if(t===''){ setPiano(state.co,AP,voce,m,null); render(); return; }
+      const v=parseAmount(t);
+      if(v==null||isNaN(v)){        /* non è un numero: si rimette com'era */
+        inp.value=fmtIn(conPiano(DATA[state.co][voce].prev27,state.co,AP,voce)[m]); return; }
+      /* riscrivere il valore di partenza vale come «lascia stare» */
+      setPiano(state.co,AP,voce,m, Math.round(v)===Math.round(base||0) ? null : v);
+      render();
+    };
+    inp.addEventListener('blur',salva);
+    inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){e.preventDefault();inp.blur();}
+                                        if(e.key==='Escape'){inp.value='';inp.blur();} });
+  });
+  root.querySelectorAll('[data-p27undo]').forEach(b=>b.addEventListener('click',()=>{
+    const i=+b.dataset.p27undo;
+    ['ricavi','costiMain','costiBuste'].forEach(v=>setPiano(state.co,AP,v,i,null));
+    render();
+  }));
+  const az=root.querySelector('[data-p27reset]');
+  if(az) az.addEventListener('click',()=>{
+    if(!confirm('Rimettere il previsionale '+AP+' come era stato calcolato? I valori che hai scritto a mano vengono persi.'))return;
+    azzeraPiano(state.co,AP); render();
+  });
 }
 
 function viewConfronto(d){
