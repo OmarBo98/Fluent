@@ -12989,6 +12989,7 @@ function gruppoCalc(){
     mese: key, aziende: pezzi.map(p => p.nome),
     lordo:0, netto:0, ivaVendite:0, costiLordo:0, costiNetto:0, passivo:0,
     ivaAcquisti:0, iva:0, ebitda:0, ammort:0, utileOper:0, visite:0,
+    fixNet:0, varNet:0,
     famiglie:{ mano:0, acq:0, acc:0 }, righe:[]
   };
 
@@ -13006,12 +13007,15 @@ function gruppoCalc(){
     s.ammort      += (d.val && d.val["ammort"]) || 0;
     s.utileOper   += d.utileOperLordo || 0;
     s.visite      += d.bepReady ? (d.visite || 0) : 0;
+    s.fixNet      += d.fixNet || 0;
+    s.varNet      += d.varNet || 0;
     s.famiglie.mano += f.mano; s.famiglie.acq += f.acq; s.famiglie.acc += f.acc;
     s.righe.push({
       nome, et:GR_ET[nome],
       netto:gr2(d.imponibileVendite), costi:gr2(d.totaleCostiNetto),
       ebitda:gr2(d.ebitda), ebitdaPct:d.ebitdaPct, iva:gr2(d.ivaDaVersare),
-      utile:gr2(d.utileOperLordo)
+      utile:gr2(d.utileOperLordo),
+      bep:gr2(d.bepEuro), bepReady:d.bepReady
     });
   });
 
@@ -13022,6 +13026,21 @@ function gruppoCalc(){
   s.famiglie.acc  = gr2(s.famiglie.acc);
   s.ebitdaPct     = s.netto ? s.ebitda / s.netto * 100 : NaN;
   s.utileOperPct  = s.costiLordo ? s.utileOper / s.costiLordo * 100 : NaN;
+  /* ── il punto di pareggio del gruppo ──────────────────────────────────
+     Due aziende hanno prezzi medi diversi, quindi il pareggio non si fa
+     con il prezzo per visita come dentro una sola azienda: si fa con il
+     **margine di contribuzione in percentuale**. Fatturato di pareggio =
+     costi fissi / (1 - costi variabili / fatturato). Con i fissi a zero,
+     o con i variabili che si mangiano tutto il fatturato, il pareggio non
+     esiste e non si inventa. */
+  s.fixNet = gr2(s.fixNet); s.varNet = gr2(s.varNet);
+  const mcPct = s.netto ? 1 - s.varNet / s.netto : 0;
+  s.bepReady = !!(s.netto > 0 && s.fixNet > 0 && mcPct > 0);
+  s.mcPct    = s.netto ? mcPct * 100 : NaN;
+  s.bepEuro  = s.bepReady ? gr2(s.fixNet / mcPct) : NaN;
+  /* quanto manca al pareggio, o di quanto lo si e' passato */
+  s.bepMargine = s.bepReady ? gr2(s.netto - s.bepEuro) : NaN;
+  s.bepPct     = s.bepReady && s.netto ? (s.netto - s.bepEuro) / s.netto * 100 : NaN;
   /* un'azienda senza quel mese in archivio non sposta i totali, ma va detto */
   s.senzaMese = GR_AZ.filter(n => !pezzi.some(p => p.nome === n));
   return s;
@@ -13066,19 +13085,31 @@ FF.renderGruppo = function(){
         <div class="m">lordo ${eur(g.costiLordo)}</div></div>
       <div class="kpi em"><div class="k">EBITDA</div><div class="v">${eur(g.ebitda)}<small>${p(g.ebitdaPct)}</small></div>
         <div class="m">su base netta</div></div>
+      <div class="kpi ${!g.bepReady ? "" : g.bepMargine >= 0 ? "em" : "am"}">
+        <div class="k">BEP</div>
+        <div class="v">${g.bepReady ? eur(g.bepEuro) : "—"}</div>
+        <div class="m">${g.bepReady
+          ? (g.bepMargine >= 0
+              ? "superato di " + eur(g.bepMargine) + " · " + p(g.bepPct) + " del fatturato"
+              : "mancano " + eur(-g.bepMargine))
+          : "servono costi fissi e un margine positivo"}</div></div>
       <div class="kpi ${g.iva >= 0 ? "am" : "em"}"><div class="k">IVA da versare</div>
         <div class="v">${eur(g.iva)}</div><div class="m">vendite − acquisti</div></div>
     </div>
     <div class="panel ff-gr-dett"><div class="eyebrow">Da dove viene</div><h3>Le due aziende</h3>
       <table class="led">
         <tr class="hdr"><td></td><td class="n">Fatturato netto</td><td class="n">Costi netti</td>
-          <td class="n">EBITDA</td><td class="n">IVA</td></tr>
+          <td class="n">EBITDA</td><td class="n">BEP</td><td class="n">IVA</td></tr>
         ${g.righe.map(r => `<tr><td>${r.et}</td>
           <td class="n">${eur(r.netto)}</td><td class="n">${eur(r.costi)}</td>
           <td class="n ${r.ebitda >= 0 ? "pos" : "neg"}">${eur(r.ebitda)}<small> ${p(r.ebitdaPct)}</small></td>
+          <td class="n ${!r.bepReady ? "" : r.netto >= r.bep ? "pos" : "neg"}">${
+            r.bepReady ? eur(r.bep) : "—"}</td>
           <td class="n">${eur(r.iva)}</td></tr>`).join("")}
         <tr class="sum"><td>Gruppo</td><td class="n">${eur(g.netto)}</td><td class="n">${eur(g.costiNetto)}</td>
           <td class="n ${g.ebitda >= 0 ? "pos" : "neg"}">${eur(g.ebitda)}<small> ${p(g.ebitdaPct)}</small></td>
+          <td class="n ${!g.bepReady ? "" : g.bepMargine >= 0 ? "pos" : "neg"}">${
+            g.bepReady ? eur(g.bepEuro) : "—"}</td>
           <td class="n">${eur(g.iva)}</td></tr>
       </table></div>`;
 
