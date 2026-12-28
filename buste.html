@@ -5594,7 +5594,10 @@ FF.MODULES = [
     { noEmpty:true, id:"cr-import", label:"Costi da Produzione", of:"Costi · 02",
       d:"Il netto di ogni busta paga e le voci di costo aziendali già lette dai documenti del mese. Nulla viene scritto senza la tua conferma.",
       hosts:["ffBuste","ffAccImp"], shellRender:["import"], period:"both" },
-    { id:"cos-acc", label:"Costi accessori aziendali", of:"Costi · 03",
+    { id:"cos-scad", label:"Scadenziario pagamenti fornitori", of:"Costi · 03",
+      d:"Quando vanno pagate le fatture d'acquisto. Le scadenze si leggono dai file che carichi; dove non c'è una scadenza vera si parte da 90 giorni. Si spunta quello che è stato pagato, si aggiunge e si toglie a mano.",
+      shellBottom:["ffScad"], shellRender:["scad"], period:"both" },
+    { id:"cos-acc", label:"Costi accessori aziendali", of:"Costi · 04",
       d:"I costi di struttura di ciascuna azienda, fissi e variabili del mese, che si spalmano su tutti i dipendenti. Qui stanno anche i contributi e il personale d'ufficio.",
       move:["mI:#accAcc"], shellBottom:["ffBusteUff","ffInpsInail"],
       shellRender:["busteuff","contributi"], period:"both" }
@@ -6009,6 +6012,7 @@ const RENDER = {
   extra: () => FF.renderExtra && FF.renderExtra(),
   bustedett: () => FF.renderBuste && FF.renderBuste(),
   busteuff: () => FF.renderBusteUff && FF.renderBusteUff(),
+  scad: () => FF.renderScadenziario && FF.renderScadenziario(),
   nuovomese: () => FF.renderNuovoMese && FF.renderNuovoMese(),
   nuvola:   () => { window.FluentNuvola && FluentNuvola.mostra("fnNuvola");
                     window.FluentDeposito && FluentDeposito.mostra("fdDeposito"); },
@@ -10924,6 +10928,202 @@ FF.assegnaBustaUfficio = function(key, nome){
   I.persist();
   FF.sincronizzaBusteUfficio(true);
   FF.renderBusteUff();
+};
+
+/* ── Scadenziario pagamenti fornitori ─────────────────────────────────
+   Le righe vengono dalle fatture ricevute gia' caricate, piu' quelle
+   messe a mano. La spunta «pagata» e le cancellazioni restano anche
+   ricaricando i file. In fondo la somma di quello che si sta guardando:
+   il filtro cambia la tabella, quindi cambia anche il totale. */
+let scadFiltro = "aperte";
+(function(){
+  if (document.getElementById("scad-css")) return;
+  const st = document.createElement("style"); st.id = "scad-css";
+  st.textContent = `
+.scad-chips{display:flex;gap:7px;flex-wrap:wrap;margin:14px 0 2px}
+.scad-chip{font-family:var(--s-disp,inherit);font-size:12.5px;border:1px solid var(--s-bd,#D7DEEA);
+  background:#fff;color:var(--s-mut,#62708A);border-radius:999px;padding:5px 13px;cursor:pointer}
+.scad-chip:hover{border-color:var(--s-em,#0F876B)}
+.scad-chip.on{background:var(--s-em,#0F876B);border-color:var(--s-em,#0F876B);color:#fff;font-weight:600}
+.scad-chip i{font-style:normal;opacity:.65;margin-left:3px}
+.scad-wrap{overflow-x:auto;margin:12px 0 0}
+table.scad{width:100%;border-collapse:collapse;font-size:13px}
+table.scad th{text-align:left;font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--s-mut2,#8A95A8);font-weight:600;padding:0 10px 7px;white-space:nowrap}
+table.scad th.n,table.scad td.n{text-align:right}
+table.scad th.c,table.scad td.c{text-align:center}
+table.scad td{padding:8px 10px;border-top:1px solid var(--s-bd2,#EEF1F6);vertical-align:middle}
+table.scad td.mono{font-family:var(--s-mono,monospace);font-size:12px}
+table.scad td.dim{color:var(--s-mut,#62708A)}
+table.scad td.forn{font-weight:550;max-width:320px}
+table.scad tr.scaduta td{background:#FDECEA}
+table.scad tr.scaduta td.mono:first-child{color:#8E2E20;font-weight:650}
+table.scad tr.vicina td{background:#FFF6E5}
+table.scad tr.pagata td{opacity:.5}
+table.scad tr.pagata td.forn{text-decoration:line-through}
+.scad-tag{font-size:10px;font-weight:600;letter-spacing:.03em;border:1px solid var(--s-bd,#D7DEEA);
+  border-radius:4px;padding:1px 4px;color:var(--s-mut,#62708A);white-space:nowrap}
+.scad-tag.mano{border-color:#A8C6E8;color:#2A5F94}
+.scad-x{border:0;background:none;color:var(--s-mut2,#8A95A8);font-size:16px;line-height:1;
+  cursor:pointer;padding:0 4px}
+.scad-x:hover{color:#C0473A}
+.scad-allarme{background:#FDECEA;border:1px solid #E8A69B;color:#8E2E20;border-radius:10px;
+  padding:10px 14px;font-size:13px;margin:12px 0 0}
+.scad-tot{display:flex;gap:30px;flex-wrap:wrap;border-top:2px solid var(--s-ink,#0F1828);
+  margin-top:0;padding:13px 10px 0}
+.scad-tot>div{display:flex;flex-direction:column;gap:1px}
+.scad-tot span{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--s-mut2,#8A95A8)}
+.scad-tot b{font-family:var(--s-disp,inherit);font-size:21px;font-weight:650;letter-spacing:-.01em}
+.scad-tot i{font-style:normal;font-size:11.5px;color:var(--s-mut,#62708A)}
+.scad-add{margin-top:16px}
+.scad-add summary{font-size:12.5px;color:var(--s-em-d,#0F876B);cursor:pointer;font-weight:600}
+.scad-form{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px}
+.scad-form label{display:flex;flex-direction:column;gap:4px;font-size:11px;
+  letter-spacing:.05em;text-transform:uppercase;color:var(--s-mut2,#8A95A8)}
+.scad-form input{font-family:inherit;font-size:13px;padding:7px 9px;border:1px solid var(--s-bd,#D7DEEA);
+  border-radius:7px;text-transform:none;letter-spacing:0;color:var(--s-ink,#0F1828)}
+.scad-form label:first-child input{min-width:220px}
+.scad-form button{font-family:var(--s-disp,inherit);font-size:13px;font-weight:600;border:0;
+  border-radius:8px;padding:8px 16px;background:var(--s-em,#0F876B);color:#fff;cursor:pointer}
+.scad-err{color:#C0473A;font-size:12.5px;margin-top:9px}
+.scad-err:empty{display:none}`;
+  document.head.appendChild(st);
+})();
+
+FF.SCAD_FILTRI = [
+  { k:"aperte",  t:"Da pagare" },
+  { k:"scadute", t:"Scadute" },
+  { k:"30",      t:"Prossimi 30 giorni" },
+  { k:"tutte",   t:"Tutte" }
+];
+FF.scadFiltro = () => scadFiltro;
+/* lo switch in alto dice "A" e "B", l'archivio di Produzione dice
+   "Sanitech" e "NSA": qui si traduce, come dappertutto nell'app */
+FF.scadAz = () => AZ_CO[FF.azienda ? FF.azienda() : ""] || null;
+FF.scadElenco = function(){
+  const P = window.FFP; if (!P || !P.scadenze) return [];
+  const az = FF.scadAz();
+  const oggi = new Date().toISOString().slice(0, 10);
+  const fra30 = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  return P.scadenze(az).filter(r => {
+    if (scadFiltro === "tutte") return true;
+    if (r.pag) return false;                       /* pagata: fuori da tutti gli altri */
+    if (scadFiltro === "aperte")  return true;
+    if (scadFiltro === "scadute") return r.scad < oggi;
+    if (scadFiltro === "30")      return r.scad >= oggi && r.scad <= fra30;
+    return true;
+  });
+};
+/* un ascoltatore solo, su document: il riquadro si ridisegna in continuazione */
+(function(){
+  if (window.__scadWired) return; window.__scadWired = true;
+  const rid = () => { FF.renderScadenziario && FF.renderScadenziario(); };
+  document.addEventListener("click", ev => {
+    const t = ev.target;
+    const c = t.closest && t.closest("[data-scadf]");
+    if (c){ scadFiltro = c.dataset.scadf; rid(); return; }
+    const x = t.closest && t.closest("[data-scadx]");
+    if (x){
+      const P = window.FFP; if (!P) return;
+      P.scadTogli(x.dataset.scadx); rid();
+      FF.toast && FF.toast("Scadenza tolta");
+      return;
+    }
+    if (t.id === "scadAdd"){
+      const P = window.FFP, g = i => (document.getElementById(i) || {}).value || "";
+      const err = document.getElementById("scadErr");
+      const forn = g("scadForn").trim(), quando = g("scadQuando");
+      const imp = window.numFlex ? numFlex(g("scadImp")) : parseFloat(g("scadImp").replace(",", "."));
+      if (!forn)            { err.textContent = "Serve il nome del fornitore"; return; }
+      if (!quando)          { err.textContent = "Serve la data di scadenza"; return; }
+      if (!isFinite(imp) || imp <= 0){ err.textContent = "Serve un importo"; return; }
+      P.scadAggiungi({ az:FF.scadAz() || (P.company && P.company()) || "",
+                       forn, num:g("scadNum").trim(), imp, scad:quando });
+      rid();
+      FF.toast && FF.toast(forn + " \u00b7 scadenza aggiunta");
+    }
+  });
+  document.addEventListener("change", ev => {
+    const p2 = ev.target.closest && ev.target.closest("[data-scadp]");
+    if (!p2) return;
+    const P = window.FFP; if (!P) return;
+    P.scadSegna(p2.dataset.scadp, p2.checked);
+    rid();
+  });
+})();
+
+FF.renderScadenziario = function(){
+  const box = $$("#ffScad"); if (!box) return;
+  const P = window.FFP;
+  if (!P || !P.scadenze){ box.innerHTML = ""; return; }
+  const righe = FF.scadElenco();
+  const tutte = P.scadenze(FF.scadAz());
+  const oggi = new Date().toISOString().slice(0, 10);
+  const fra7 = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const dmy = iso => iso ? iso.slice(8,10) + "/" + iso.slice(5,7) + "/" + iso.slice(0,4) : "—";
+  const azEt = a => (P.companyLabel ? P.companyLabel(a) : a) || a;
+  const tutteAz = !FF.scadAz();
+  const somma = righe.reduce((q, r) => q + r.imp, 0);
+  const daPagare = righe.filter(r => !r.pag).reduce((q, r) => q + r.imp, 0);
+  const scadute = tutte.filter(r => !r.pag && r.scad < oggi);
+
+  const chip = FF.SCAD_FILTRI.map(f => {
+    const n = f.k === "tutte" ? tutte.length : null;
+    return `<button type="button" class="scad-chip${scadFiltro === f.k ? " on" : ""}"
+      data-scadf="${f.k}">${f.t}${n != null ? ` <i>${n}</i>` : ""}</button>`;
+  }).join("");
+
+  const corpo = !righe.length
+    ? `<p class="ff-group-d" style="margin:14px 0 0">Nessuna scadenza${
+        scadFiltro === "tutte" ? "" : " con questo filtro"}. Le scadenze arrivano dalle
+        fatture ricevute che carichi; puoi anche aggiungerne una a mano qui sotto.</p>`
+    : `<div class="scad-wrap"><table class="scad">
+      <thead><tr><th>Scadenza</th><th>Fornitore</th><th>Numero</th><th>Data fattura</th>${
+        tutteAz ? "<th>Azienda</th>" : ""}<th class="n">Importo</th>
+        <th class="c">Pagata</th><th></th></tr></thead><tbody>${
+      righe.map(r => {
+        const stato = r.pag ? "pagata" : r.scad < oggi ? "scaduta" : r.scad <= fra7 ? "vicina" : "";
+        return `<tr class="${stato}">
+          <td class="mono">${dmy(r.scad)}${r.auto
+            ? ` <span class="scad-tag" title="Il file non aveva una scadenza: messa a ${P.GG_SCADENZA} giorni dalla fattura">${P.GG_SCADENZA} gg</span>` : ""}</td>
+          <td class="forn">${esc(r.forn)}${r.fonte === "mano"
+            ? ' <span class="scad-tag mano">a mano</span>' : ""}</td>
+          <td class="mono dim">${esc(r.num || "—")}</td>
+          <td class="mono dim">${dmy(r.data)}</td>${
+          tutteAz ? `<td class="dim">${esc(azEt(r.az))}</td>` : ""}
+          <td class="n mono">${eur(r.imp)}</td>
+          <td class="c"><input type="checkbox" data-scadp="${esc(r.key)}"${r.pag ? " checked" : ""}></td>
+          <td class="c"><button type="button" class="scad-x" data-scadx="${esc(r.key)}"
+            title="Togli questa scadenza">×</button></td></tr>`;
+      }).join("")}</tbody></table></div>`;
+
+  box.innerHTML = `<div class="ff-group scad-box">
+    <div class="ff-group-h">Scadenziario pagamenti fornitori<span class="src">${
+      tutteAz ? "tutte le aziende" : esc(azEt(FF.scadAz()))}</span></div>
+    <p class="ff-group-d">Le scadenze delle fatture d'acquisto che hai caricato. Quando il file
+      non porta una scadenza vera, la metto a <b>${P.GG_SCADENZA} giorni</b> dalla data della
+      fattura e te lo segno. Spunta <b>Pagata</b> quando paghi: la spunta resta anche se
+      ricarichi i file.</p>
+    ${scadute.length ? `<div class="scad-allarme"><b>${scadute.length} ${
+      scadute.length === 1 ? "scadenza è scaduta" : "scadenze sono scadute"}</b> e non risultano
+      pagate, per ${eur(scadute.reduce((q, r) => q + r.imp, 0))}.</div>` : ""}
+    <div class="scad-chips">${chip}</div>
+    ${corpo}
+    <div class="scad-tot">
+      <div><span>In tabella adesso</span><b>${eur(somma)}</b>
+        <i>${righe.length} ${righe.length === 1 ? "scadenza" : "scadenze"}</i></div>
+      ${righe.some(r => r.pag) ? `<div><span>Di cui ancora da pagare</span><b>${eur(daPagare)}</b></div>` : ""}
+    </div>
+    <details class="scad-add"><summary>Aggiungi una scadenza a mano</summary>
+      <div class="scad-form">
+        <label>Fornitore<input type="text" id="scadForn" placeholder="nome del fornitore"></label>
+        <label>Importo<input type="text" id="scadImp" inputmode="decimal" placeholder="0,00"></label>
+        <label>Scadenza<input type="date" id="scadQuando"></label>
+        <label>Riferimento<input type="text" id="scadNum" placeholder="numero o nota"></label>
+        <button type="button" id="scadAdd">Aggiungi</button>
+      </div>
+      <div class="scad-err" id="scadErr"></div></details>
+  </div>`;
 };
 
 FF.renderBusteUff = function(){
@@ -16500,6 +16700,88 @@ function loadDash(){
 }
 DASH = loadDash();
 function co(){return DASH.companies[DASH.company];}
+/* ── scadenziario pagamenti fornitori ─────────────────────────────────
+   Le scadenze vengono dalle fatture ricevute, che stanno gia' mese per
+   mese dentro ogni azienda. Qui si tiene solo quello che il file non puo'
+   sapere: che cosa e' stato **pagato** a mano, le scadenze aggiunte a
+   mano, e quelle **tolte** (che il file ricaricato non deve far tornare).
+   Sta fuori dai mesi perche' una scadenza guarda avanti: la fattura e' di
+   dicembre, la scadenza e' di marzo. */
+function scadStore(){
+  const d = DASH.scadenziario || (DASH.scadenziario = {});
+  if (!Array.isArray(d.mano)) d.mano = [];
+  if (!d.pagate || typeof d.pagate !== "object") d.pagate = {};
+  if (!Array.isArray(d.via)) d.via = [];
+  return d;
+}
+/* la firma di una fattura: azienda, fornitore, numero, data. Sopravvive
+   al ricaricamento del file, che e' il punto. */
+function scadKey(az, d){
+  return [az, (d.nome||"").toUpperCase().trim(), (d.num||"").trim(), d.data||""].join("|");
+}
+/* tutte le scadenze: quelle delle fatture piu' quelle messe a mano */
+function scadenze(soloAz){
+  const out = [], S = scadStore(), via = new Set(S.via);
+  const aziende = soloAz ? [soloAz] : Object.keys(DASH.companies || {});
+  aziende.forEach(az => {
+    const c = DASH.companies[az]; if (!c || !c.months) return;
+    Object.keys(c.months).forEach(k => {
+      (c.months[k].ricevuteDocs || []).forEach(d => {
+        if (!d.scad) return;
+        if ((d.ivato || 0) <= 0) return;             /* note di credito: non si pagano */
+        const key = scadKey(az, d);
+        if (via.has(key)) return;
+        const f = S.pagate[key];
+        out.push({
+          key, az, fonte:"fattura",
+          forn:d.nome, num:d.num, data:d.data, imp:r2b(d.ivato),
+          scad:d.scad, auto:!!d.scadAuto,
+          /* pagata: o l'ho spuntata io, o il file dice che e' saldata */
+          pag: f ? !!f.pag : (d.pag || 0) >= (d.ivato || 0) - 0.01,
+          aMano: !!f, dalFile: (d.pag || 0) >= (d.ivato || 0) - 0.01
+        });
+      });
+    });
+  });
+  S.mano.forEach(m => {
+    if (via.has(m.id)) return;
+    const f = S.pagate[m.id];
+    out.push({ key:m.id, az:m.az || "", fonte:"mano", forn:m.forn, num:m.num || "",
+               data:m.data || "", imp:r2b(m.imp), scad:m.scad, auto:false,
+               pag: f ? !!f.pag : !!m.pag, aMano:true, dalFile:false });
+  });
+  return out.sort((a, b) => (a.scad < b.scad ? -1 : a.scad > b.scad ? 1 : 0)
+    || (b.imp - a.imp));
+}
+function scadSegna(key, pagata){
+  const S = scadStore();
+  S.pagate[key] = { pag: !!pagata, at: Date.now() };
+  saveDash();
+}
+function scadAggiungi(o){
+  const S = scadStore();
+  const id = "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  S.mano.push({ id, az:o.az || "", forn:o.forn, num:o.num || "", data:o.data || "",
+                imp:r2b(o.imp), scad:o.scad, pag:false });
+  saveDash();
+  return id;
+}
+function scadTogli(key){
+  const S = scadStore();
+  const prima = S.mano.length;
+  S.mano = S.mano.filter(m => m.id !== key);
+  /* una scadenza che viene da una fattura non si cancella davvero: si
+     ricorda che e' stata tolta, se no torna al prossimo caricamento */
+  if (S.mano.length === prima && S.via.indexOf(key) < 0) S.via.push(key);
+  delete S.pagate[key];
+  saveDash();
+}
+function scadRimetti(key){
+  const S = scadStore();
+  S.via = S.via.filter(k => k !== key);
+  saveDash();
+}
+
 function saveDash(){try{co().current=currentKey;localStorage.setItem(LS_DASH,JSON.stringify(DASH));}catch(e){}
   if(window.FF&&FF.segnaCambio) FF.segnaCambio();}
 /* rimette l'archivio com'era: lo usa il tasto "torna indietro" della shell */
@@ -17039,12 +17321,44 @@ function ingestEmesse(rows, nomeFile){
   });
   return Object.keys(perMese);
 }
+/* ── la scadenza di una fattura d'acquisto ─────────────────────────────
+   Il gestionale la colonna «scadenza» ce l'ha sempre, ma non sempre e'
+   una scadenza:
+     · a volte e' una data vera, piu' avanti (06/01/2027 su una fattura
+       del 22/12): quella si prende;
+     · a volte e' **la stessa data della fattura**: vuol dire che un
+       termine non c'e';
+     · a volte porta dentro un **orario** (22/12 alle 12:51): quello non
+       e' un termine di pagamento, e' il momento in cui e' stata pagata o
+       registrata — le scadenze vere arrivano senza ora;
+     · a volte e' vuota.
+   Negli ultimi tre casi la scadenza si mette a **90 giorni dalla data
+   della fattura**, e la riga resta segnata come automatica, cosi' si
+   riconosce a colpo d'occhio e si corregge a mano se serve. */
+const GG_SCADENZA = 90;
+function piuGiorni(d, n){
+  const t = new Date(d.getTime()); t.setUTCDate(t.getUTCDate() + n);
+  return t;
+}
+function scadenzaDi(cella, dataFattura, cellaData){
+  const auto = { iso: piuGiorni(dataFattura, GG_SCADENZA).toISOString().slice(0,10), auto:true };
+  if (cella == null || (''+cella).trim() === '') return auto;
+  /* un numero di Excel con la virgola porta l'ora: non e' una scadenza */
+  if (typeof cella === 'number' && Math.abs(cella - Math.floor(cella)) > 1e-6) return auto;
+  const sd = toDate(cella);
+  if (!sd || isNaN(sd)) return auto;
+  /* stessa data della fattura, o prima: nessun termine */
+  if (sd.getTime() <= dataFattura.getTime()) return auto;
+  return { iso: sd.toISOString().slice(0,10), auto:false };
+}
+
 function ingestRicevute(rows, nomeFile){
   const file=nomeFile||'(senza nome)';
   const h=rows[0];
   const cf=colIndex(h,['fornitore']), cl=colIndex(h,['totale']), cimp=colIndex(h,['imponibile']),
         cv=colIndex(h,['totale iva','iva']), ctipo=colIndex(h,['tipodocumento','tipo documento','tipo']), cd=colData(h),
-        cnum=colIndex(h,['numero','num.','n.doc','documento']);
+        cnum=colIndex(h,['numero','num.','n.doc','documento']),
+        cscad=colIndex(h,['data scadenza','scadenza']), cpag=colIndex(h,['pagato','incassato','saldato']);
   const byMonth={};
   const skip={noForn:0,noData:0,dataEx:[],fornEx:[]}; let letti=0;
   for(let i=1;i<rows.length;i++){
@@ -17058,11 +17372,13 @@ function ingestRicevute(rows, nomeFile){
     const key=meseDi(d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0'));
     const forn=(''+cellForn).trim(); const tipo=(''+(r[ctipo]||'')).toLowerCase(); const sign=tipo.includes('credito')?-1:1;
     const imp=sign*numIt(r[cimp]), iva=sign*numIt(r[cv]), tot=sign*numIt(r[cl]);
+    const sc=scadenzaDi(cscad>=0?r[cscad]:null, d, cellData);
     (byMonth[key]||(byMonth[key]=[])).push({
       f:file, g:d.getUTCDate(), nome:forn,
       num:String((cnum>=0?r[cnum]:'')||'').trim(),
       data:d.toISOString().slice(0,10),
-      ivato:r2b(tot), imp:r2b(imp), iva:r2b(iva) });
+      ivato:r2b(tot), imp:r2b(imp), iva:r2b(iva),
+      scad:sc.iso, scadAuto:sc.auto, pag:cpag>=0?r2b(numIt(r[cpag])):0 });
     letti++;
   }
   Object.keys(byMonth).forEach(key=>{
@@ -18106,6 +18422,9 @@ window.FFP = {
   render: render, compute: compute, switchCompany: switchCompany,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   colIndex: colIndex, colData: colData,
+  scadenze: scadenze, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
+  scadTogli: scadTogli, scadRimetti: scadRimetti, scadStore: scadStore,
+  scadenzaDi: scadenzaDi, GG_SCADENZA: GG_SCADENZA,
   company: function(){ return DASH.company; },
   /* le buste del mese aperto sono state lette? finché no, il costo del
      personale è un forfait dedotto dalle ore */
