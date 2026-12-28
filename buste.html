@@ -1840,7 +1840,11 @@ const FluentUp = {
         if (opz.box && window.FluentArchivio && !opz.nonArchiviare){
           letti.forEach(l => FluentArchivio.registra({
             box: opz.box, file: l.file, da: opz.app || "",
-            mesi: l.forza ? [l.forza] : mesiYM(l)
+            mesi: l.forza ? [l.forza] : mesiYM(l),
+            /* se il mese è stato scelto a mano va ricordato: rileggendo il
+               file più in là deve tornare in quel mese, non in quello che
+               le date dentro suggeriscono */
+            forza: l.forza || null
           }));
         }
         chiudi(periodo);
@@ -1882,6 +1886,51 @@ const FluentUp = {
         })
       ), Promise.resolve()).then(() => fatti);
     }).catch(() => 0);
+  },
+
+  /* ─────────── Rileggere i file già caricati ───────────
+     L'archivio conserva il file vero, non solo il nome. Quando l'app
+     impara a tirar fuori da un file qualcosa che prima buttava via, i
+     mesi vecchi restano senza quel dato: non c'è niente da ricalcolare,
+     il file va riletto. Diverso da `ritira`, che prende solo quello che
+     quest'app non ha mai applicato: qui si ripassano anche i file già
+     applicati una volta, perché è il modo di leggerli che è cambiato.
+
+     `applica(file, rec)` fa quello che farebbe un file appena trascinato.
+     Il record porta `mesi` e, se il mese fu scelto a mano, `forza`: chi
+     applica li riceve e li rispetta, così il file non si sposta di mese. */
+  rileggi(box, applica, opz){
+    opz = opz || {};
+    if (!window.FluentArchivio) return Promise.resolve({letti:0, senzaByte:0, errori:0});
+    const elenco = Array.isArray(box) ? box : [box];
+    return FluentArchivio.elenco(elenco).then(recs => {
+      /* dal più vecchio al più nuovo: chi ha caricato dopo deve vincere,
+         come al primo giro */
+      const v = recs.slice().sort((a, b) => (a.quando || 0) - (b.quando || 0));
+      const esito = { letti:0, senzaByte:0, errori:0, nomi:[] };
+      if (!v.length) return esito;
+      return v.reduce((pr, r) => pr.then(() =>
+        FluentArchivio.prendi(r.id).then(x => {
+          /* un file registrato da un'altra app senza i byte: il nome c'è,
+             il contenuto no. Non è un errore, è solo da ricaricare */
+          if (!x || !x.file) { esito.senzaByte++; return; }
+          return Promise.resolve(applica(x.file, r)).then(() => {
+            esito.letti++; esito.nomi.push(r.nome);
+            FluentArchivio.applicato(opz.app || "", r.id);
+          }).catch(e => { esito.errori++; console.warn("rileggi:", r.nome, e); });
+        }).catch(() => { esito.errori++; })
+      ), Promise.resolve()).then(() => esito);
+    }).catch(() => ({letti:0, senzaByte:0, errori:0, nomi:[]}));
+  },
+
+  /* quanti file ci sono in archivio per quei riquadri, e quanti hanno
+     ancora dentro il contenuto (gli altri sono solo segnati) */
+  quantiInArchivio(box){
+    if (!window.FluentArchivio) return Promise.resolve({n:0, conByte:0});
+    const elenco = Array.isArray(box) ? box : [box];
+    return FluentArchivio.elenco(elenco)
+      .then(v => ({ n:v.length, conByte:v.filter(r => !r.altrove).length }))
+      .catch(() => ({n:0, conByte:0}));
   },
 
   /* la barra «ci sono documenti caricati altrove» */
@@ -2154,6 +2203,17 @@ button{font-family:inherit}
 .ff-sec::after{content:"";flex:1;height:1px;background:var(--s-line)}
 .ff-empty{background:var(--s-card);border:1px dashed var(--s-line2);border-radius:var(--s-r);padding:30px 24px;text-align:center;color:var(--s-mut)}
 .ff-empty b{font-family:var(--s-disp);color:var(--s-ink)}
+/* la barra «i file ce li ho già, li rileggo» */
+.ff-ril{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--s-card);
+  border:1px solid var(--s-line2);border-radius:var(--s-r);padding:12px 16px;
+  font-size:13.5px;color:var(--s-mut);margin-bottom:14px}
+.ff-ril.manca{border-color:var(--amber,#b7791f);background:color-mix(in srgb,var(--amber,#b7791f) 7%,var(--s-card))}
+.ff-ril b{color:var(--s-ink)}
+.ff-ril span{flex:1;min-width:220px}
+.ff-ril-b{border:1px solid var(--s-line2);background:var(--s-bg);color:var(--s-ink);
+  border-radius:8px;padding:7px 14px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.ff-ril-b:hover{border-color:var(--s-ink)}
+.ff-ril.lavora{opacity:.6;pointer-events:none}
 
 .ff-attpass{display:flex;gap:34px;flex-wrap:wrap;background:var(--s-card);border:1px solid var(--s-line);
   border-left:3px solid var(--s-em);border-radius:var(--s-r);padding:15px 20px;margin-bottom:16px}
@@ -5558,6 +5618,7 @@ FF.MODULES = [
   /* 2 · PANORAMICA — una pagina sola: nel menu non ha sottovoci */
   { id:"pan", label:"Panoramica", period:"both", company:true, areas:[
     { id:"pan-quadro", label:"Quadro del mese", of:"Panoramica",
+      rilegge:{ che:"emesse", eti:"le fatture emesse" },
       d:"Com'è andato il mese: fatturato e costi dell'azienda, il lavoro effettivamente svolto e il margine di ogni dipendente.",
       shellTop:"ffNuovo", hosts:["ffpAttPass","ffpKpi"], two:["ffpCE","ffpIVA"],
       shellBottom:["ffLavoro","ffMargSint"], scope:"mP",
@@ -5568,7 +5629,8 @@ FF.MODULES = [
   { id:"ric", label:"Ricavi", period:"both", company:true, areas:[
     { noEmpty:true, id:"cr-tipi", label:"Ricavi per tipo", of:"Ricavi · 01",
       d:"Quanto è stato fatturato per ogni tipo di servizio e di fornitura, letto dalle fatture emesse del mese.",
-      hosts:["ffTipi"], shellRender:["tipi"], period:"prod", solaAzienda:true },
+      hosts:["ffTipi"], shellRender:["tipi"], period:"prod", solaAzienda:true,
+      rilegge:{ che:"emesse", eti:"le fatture emesse" } },
     { id:"pro-ricavi", label:"Ricavi per dipendente", of:"Ricavi · 02",
       d:"Imponibile dei clienti serviti, attribuito a chi ha fatto più visite, e gli extra venduti letti dalle fatture.",
       move:["mI:#ricavi"], shellBottom:["ffExtra"], shellRender:["extra"], period:"int" },
@@ -5590,13 +5652,15 @@ FF.MODULES = [
   { id:"cos", label:"Costi", period:"both", company:true, areas:[
     { id:"cr-costi", label:"Costi assegnati per categorie", of:"Costi · 01",
       d:"Le voci di costo del mese e la lavagna per assegnare a una categoria le fatture ricevute non riconosciute.",
-      hosts:["ffpBoard","ffpCosti"], scope:"mP", period:"prod" },
+      hosts:["ffpBoard","ffpCosti"], scope:"mP", period:"prod",
+      rilegge:{ che:"ricevute", eti:"le fatture ricevute" } },
     { noEmpty:true, id:"cr-import", label:"Costi da Produzione", of:"Costi · 02",
       d:"Il netto di ogni busta paga e le voci di costo aziendali già lette dai documenti del mese. Nulla viene scritto senza la tua conferma.",
       hosts:["ffBuste","ffAccImp"], shellRender:["import"], period:"both" },
     { id:"cos-scad", label:"Scadenziario pagamenti fornitori", of:"Costi · 03",
       d:"Quando vanno pagate le fatture d'acquisto. Le scadenze si leggono dai file che carichi; dove non c'è una scadenza vera si parte da 90 giorni. Si spunta quello che è stato pagato, si aggiunge e si toglie a mano.",
-      shellBottom:["ffScad"], shellRender:["scad"], period:"both" },
+      shellBottom:["ffScad"], shellRender:["scad"], period:"both",
+      rilegge:{ che:"ricevute", eti:"le fatture ricevute" } },
     { id:"cos-acc", label:"Costi accessori aziendali", of:"Costi · 04",
       d:"I costi di struttura di ciascuna azienda, fissi e variabili del mese, che si spalmano su tutti i dipendenti. Qui stanno anche i contributi e il personale d'ufficio.",
       move:["mI:#accAcc"], shellBottom:["ffBusteUff","ffInpsInail"],
@@ -5845,6 +5909,117 @@ function emptyHint(area){
   return { msg:"Per questo periodo non ci sono dati da mostrare.", act:null };
 }
 
+/* ═══════════════ RILEGGERE I FILE GIÀ CARICATI ═══════════════
+   Un'area che vive di un file può trovarsi senza il dato che le serve
+   pur avendo quel file in casa: succede quando l'app impara a tirar
+   fuori dal file qualcosa che prima scartava. Non c'è niente da
+   ricalcolare — il file va riletto.
+
+   L'archivio comune conserva il file vero, non solo il nome, quindi la
+   rilettura non chiede niente a chi guarda: parte da sola quando il
+   dato manca, e il bottone resta lì per forzarla a mano.
+
+   L'area lo dichiara così:
+     rilegge: { che:"ricevute", eti:"le fatture ricevute" }
+
+   `che` è anche il nome del riquadro nell'archivio. Attenzione: qui
+   stanno solo i riquadri dove rileggere lo stesso file è innocuo
+   (emesse e ricevute: le righe di quel file vengono tolte e rimesse).
+   Buste, presenze e flussi di cassa **sommano**, ed è il motivo per cui
+   al caricamento chiedono «Somma o Sostituisci»: un bottone che rilegge
+   da solo raddoppierebbe un mese in silenzio. Finché non sapranno
+   togliere le proprie righe, non si rileggono da qui. */
+const RILEGGE = {
+  ricevute: { eti:"le fatture ricevute", atteso:"ricevute" },
+  emesse:   { eti:"le fatture emesse",   atteso:"emesse" }
+};
+/* una volta per area, in questa sessione: il giro da solo non si ripete
+   e chi preme il bottone a mano se lo tiene */
+const rilettoFatto = {};
+FF.rilFatto = rilettoFatto;
+let rileggendo = false;
+
+function rilBox(che){ return window.ffBox ? ffBox(che) : che; }
+
+/* quello che manca davvero: i mesi che hanno il file ma non il dettaglio */
+function rilMancano(che){
+  try { return (window.FFP && FFP.mesiSenzaDettaglio) ? FFP.mesiSenzaDettaglio(che) : []; }
+  catch(e){ return []; }
+}
+
+function rilMesiInParole(ms){
+  const M = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio",
+             "agosto","settembre","ottobre","novembre","dicembre"];
+  const et = k => M[+k.slice(5,7)-1] + " " + k.slice(0,4);
+  if (ms.length === 1) return et(ms[0]);
+  if (ms.length === 2) return et(ms[0]) + " e " + et(ms[1]);
+  return ms.length + " mesi, da " + et(ms[0]) + " a " + et(ms[ms.length-1]);
+}
+
+/* la rilettura vera: prende i file dall'archivio e li ripassa */
+FF.rileggiFile = function(che, opz){
+  opz = opz || {};
+  const cfg = RILEGGE[che]; if (!cfg || rileggendo) return Promise.resolve(null);
+  if (!window.FluentUp || !FluentUp.rileggi || !window.FFP || !FFP.rileggiFile)
+    return Promise.resolve(null);
+  rileggendo = true;
+  const bar = $$("#ffRil-" + (opz.area || ""));
+  if (bar) bar.classList.add("lavora");
+  return FluentUp.rileggi(rilBox(che),
+      (file, rec) => FFP.rileggiFile(file, cfg.atteso, rec),
+      { app:(window.FF_NOME || "fluent") })
+    .then(e => {
+      rileggendo = false;
+      if (!opz.muto){
+        if (e && e.letti) toastFF(e.letti === 1 ? "Riletto un file: " + e.nomi[0]
+                                                : "Riletti " + e.letti + " file");
+        else if (e && e.senzaByte)
+          toastFF("Il file è segnato in archivio ma il contenuto non c'è: va ricaricato");
+        else toastFF("In archivio non c'è nessun file da rileggere");
+      }
+      if (e && e.letti){ try { FFP.render(); } catch(x){} FF.go(FF.current); }
+      return e;
+    }, () => { rileggendo = false; return null; });
+};
+
+/* la barra in cima all'area */
+function barraRilettura(area){
+  const slot = $$("#slot-" + area.id);
+  const vecchia = $$("#ffRil-" + area.id);
+  if (vecchia) vecchia.remove();
+  if (!slot || !area.rilegge || !RILEGGE[area.rilegge.che]) return;
+  const che = area.rilegge.che;
+  const eti = area.rilegge.eti || RILEGGE[che].eti;
+
+  FluentUp.quantiInArchivio(rilBox(che)).then(q => {
+    if (!q.conByte) return;                 // niente file: niente da offrire
+    const ms = rilMancano(che);
+    const d = document.createElement("div");
+    d.id = "ffRil-" + area.id;
+    d.className = "ff-ril" + (ms.length ? " manca" : "");
+    d.innerHTML = (ms.length
+        ? `<span><b>${rilMesiInParole(ms)}</b>: ${eti} ci sono, ma di quei file
+             l'app aveva tenuto solo i totali. Rileggendoli il dettaglio torna.</span>`
+        : `<span>${q.conByte === 1 ? "Un file" : q.conByte + " file"} in archivio per
+             ${eti}. Se hai corretto qualcosa a monte, rileggilo da qui.</span>`)
+      + `<button class="ff-ril-b" data-ril="${che}" data-rilarea="${area.id}">Rileggi i file caricati</button>`;
+    slot.insertBefore(d, slot.firstChild);
+
+    /* e se manca davvero, non si aspetta il bottone */
+    if (ms.length && !rilettoFatto[area.id]){
+      rilettoFatto[area.id] = 1;
+      FF.rileggiFile(che, { area:area.id, muto:false });
+    }
+  }).catch(() => {});
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest ? e.target.closest("[data-ril]") : null;
+  if (!b) return;
+  rilettoFatto[b.dataset.rilarea] = 1;      // a mano: niente secondo giro da solo
+  FF.rileggiFile(b.dataset.ril, { area:b.dataset.rilarea });
+});
+
 function checkEmpty(area){
   const slot = $$("#slot-" + area.id);
   if (!slot || area.noEmpty) return;      // pagine disegnate solo dalla shell:
@@ -6032,6 +6207,7 @@ const RENDER = {
 function disegna(area){
   const l = area.shellRender;
   (typeof l === "string" ? [l] : (l || [])).forEach(k => { if (RENDER[k]) RENDER[k](); });
+  if (area.rilegge) try { barraRilettura(area); } catch(e){ console.warn("rilettura:", e); }
 }
 
 function go(id, push){
@@ -18418,8 +18594,46 @@ hydrateSettings();
 
 
 /* ── ponte verso la shell ── */
+/* ─────────── Rileggere un file dell'archivio ───────────
+   Stessa strada di un file appena trascinato (`readFile`), ma senza
+   finestre: il mese, se fu scelto a mano, arriva dal record e si forza,
+   così il file non cambia mese alla seconda lettura.
+
+   Rileggere lo stesso file non raddoppia niente: `fondiDocs` toglie le
+   righe che portano quel nome prima di rimetterle. Vale per le fatture
+   emesse e ricevute; altri riquadri sommano, e non vanno riletti così. */
+function rileggiFile(file, atteso, rec){
+  return new Promise(function(ok){
+    var forza = rec && rec.forza ? rec.forza : null;
+    var lavoro = function(){
+      return new Promise(function(fine){ readFile(file, atteso || null, fine); });
+    };
+    (forza ? conForzato(forza, lavoro) : lavoro()).then(ok, function(){ ok({ok:false}); });
+  });
+}
+
+/* Un mese ha i costi delle fatture ricevute ma non le fatture una per una?
+   Allora il file c'è stato, ma è stato letto quando l'app teneva solo i
+   totali: il dettaglio non è da ricalcolare, è da rileggere. */
+function mesiSenzaDettaglio(che){
+  var out = [], MS = co().months;
+  Object.keys(MS).forEach(function(k){
+    var mo = MS[k] || {};
+    if (che === "ricevute"){
+      var haFile = !!(mo.xlsRicevuteAt || mo.xlsRicevuteName);
+      var haCosti = !!(mo.invoiceCosts && Object.keys(mo.invoiceCosts).length);
+      if ((haFile || haCosti) && !(mo.ricevuteDocs && mo.ricevuteDocs.length)) out.push(k);
+    } else {
+      var hf = !!(mo.xlsEmesseAt || mo.xlsEmesseName), hl = !!mo.emesseLordo;
+      if ((hf || hl) && !(mo.emesseDocs && mo.emesseDocs.length)) out.push(k);
+    }
+  });
+  return out.sort();
+}
+
 window.FFP = {
   render: render, compute: compute, switchCompany: switchCompany,
+  rileggiFile: rileggiFile, mesiSenzaDettaglio: mesiSenzaDettaglio,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   colIndex: colIndex, colData: colData,
   scadenze: scadenze, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
