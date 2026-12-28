@@ -1408,13 +1408,20 @@ body{font-family:var(--body);background:var(--bg);color:var(--ink-800);-webkit-f
 .manca.ok{background:#e7f4ef;color:#076b50;border-color:#bfe0d5}
 .manca.vuoto{background:var(--ink-50);color:var(--ink-400);border-color:var(--line)}
 /* l'anno a settimane: una casella per settimana, i mesi scritti sopra */
-.copw{display:flex;gap:2px;margin-top:12px;align-items:flex-end;min-width:0}
-.copw .cw{flex:1 1 0;min-width:0;height:26px;border-radius:3px;position:relative;
-  background:var(--ink-100);border:1px solid transparent;cursor:help}
-.copw .cw.on{background:var(--emerald-200);border-color:var(--emerald-400)}
-.copw .cw.no{background:#f6d9d5;border-color:#eec3bd}
-.copw .cw.fut{background:var(--ink-50)}
-.copw .cw i{position:absolute;top:-13px;left:0;font-style:normal;font-family:var(--mono);
+/* lo schema a settimane: una riga per mese */
+.cop-t{font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-400);
+  font-weight:650;margin:14px 0 0}
+.copm{display:flex;flex-direction:column;gap:3px;margin-top:8px;min-width:0}
+.copm .cm-r{display:grid;grid-template-columns:26px repeat(5,minmax(0,1fr));gap:3px;align-items:center}
+.copm .cm-m{font-size:10.5px;font-family:var(--mono);color:var(--ink-400);text-transform:uppercase}
+.copm .cm-m.pieno{color:var(--emerald-700);font-weight:650}
+.copm .cm-w{height:19px;border-radius:4px;border:1px solid var(--line);background:#fff;
+  font-size:9.5px;font-family:var(--mono);color:var(--ink-400);
+  display:flex;align-items:center;justify-content:center;cursor:default}
+.copm .cm-w.on{background:var(--emerald-200);border-color:var(--emerald-400);color:var(--emerald-700);font-weight:650}
+.copm .cm-w.no{background:#f6d9d5;border-color:#eec3bd;color:#9b4a3e}
+.copm .cm-w.fut{background:var(--ink-50);color:var(--ink-300)}
+.copm .cm-w.vuoto{background:none;border:none}
   font-size:8.5px;color:var(--ink-400);letter-spacing:-.02em;white-space:nowrap}
 .up-card .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;margin-bottom:11px}
 .up-card .ic svg{width:19px;height:19px;stroke:#fff}
@@ -1823,8 +1830,13 @@ function trattoTesto(t){
   const a=isoWeekStart(t.y,t.iniN);
   const b=isoWeekStart(t.y,t.fineN); b.setUTCDate(b.getUTCDate()+6);
   const g=d=>d.getUTCDate(), m=d=>MESI_AB[d.getUTCMonth()];
-  return m(a)===m(b) ? `dal ${g(a)} al ${g(b)} ${m(b)}`
-                     : `dal ${g(a)} ${m(a)} al ${g(b)} ${m(b)}`;
+  /* la settimana 1 comincia quasi sempre a fine dicembre dell'anno prima:
+     senza l'anno si legge «dal 29 dic al 1 nov», che sembra un intervallo
+     al contrario. L'anno si scrive solo all'estremo che casca fuori. */
+  const an=d=>d.getUTCFullYear()!==t.y ? ' '+d.getUTCFullYear() : '';
+  return (m(a)===m(b) && !an(a) && !an(b))
+    ? `dal ${g(a)} al ${g(b)} ${m(b)}`
+    : `dal ${g(a)} ${m(a)}${an(a)} al ${g(b)} ${m(b)}${an(b)}`;
 }
 function weekLabel(key){
   const [y,w]=key.split('-W').map(Number);
@@ -2236,9 +2248,14 @@ function viewCassaWeek(d){
   if(!wk.hasData){
     return objPanel+`<div class="panel"><div class="empty"><div class="ic" style="background:var(--ink-100)"><svg viewBox="0 0 24 24" fill="none" stroke="var(--ink-400)" stroke-width="1.8" style="width:22px;height:22px"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg></div><h3>Nessun dato settimanale</h3><p>Carica un estratto conto (anche di una sola settimana) dalla scheda Aggiornamento: i movimenti verranno raggruppati per settimana e vedrai qui l'andamento e lo scostamento dagli obiettivi.</p><button class="btn btn-primary" onclick="goView('aggiornamento')">Vai in Aggiornamento →</button></div></div>`;
   }
-  // table rows
+  /* Le righe si leggono dall'ultima settimana alla più vecchia: quella
+     che interessa è l'ultima, e scorrere fino in fondo per trovarla era
+     il contrario di come si guarda la cassa. Il saldo però resta sommato
+     nel verso del tempo (`getCassaWeekly`): si rovescia la tabella, non
+     il conto. I due grafici qui sopra restano in ordine di tempo, da
+     sinistra a destra: un andamento letto al contrario non è un andamento. */
   let trs='';
-  wk.rows.forEach(r=>{
+  wk.rows.slice().reverse().forEach(r=>{
     const dF=(flussoMin!=null)?r.flusso-flussoMin:null;
     const dS=(saldoMin!=null&&r.saldo!=null)?r.saldo-saldoMin:null;
     trs+=`<tr>
@@ -2256,7 +2273,7 @@ function viewCassaWeek(d){
   const nSaldoTot=wk.rows.filter(r=>r.saldo!=null).length;
   return objPanel+`
   <div class="panel">
-    <div class="panel-head"><div><h3>Andamento settimanale</h3><p>${wk.rows.length} settimane · flusso ≥ obiettivo in ${nFlussoOk}/${wk.rows.length} · saldo ≥ obiettivo in ${nSaldoOk}/${nSaldoTot||0}</p></div><div>${granHTML()}</div></div>
+    <div class="panel-head"><div><h3>Andamento settimanale</h3><p>${wk.rows.length} settimane, dalla più recente · flusso ≥ obiettivo in ${nFlussoOk}/${wk.rows.length} · saldo ≥ obiettivo in ${nSaldoOk}/${nSaldoTot||0}</p></div><div>${granHTML()}</div></div>
     <div class="grid cols-2" style="margin-top:4px">
       <div><div class="wk-h">Flusso settimanale <span class="sm mut">min ${flussoMin!=null?eur(flussoMin):'—'}</span></div><div id="wkFlusso"></div></div>
       <div><div class="wk-h">Saldo a fine settimana <span class="sm mut">min ${saldoMin!=null?eur(saldoMin):'—'}</span></div><div id="wkSaldo"></div></div>
@@ -2809,36 +2826,50 @@ function mancanzeHTML(target){
     su ${b.totali}: ${elenco}</div>`;
 }
 
-/* L\u2019anno a settimane: cinquantadue caselle in fila, verdi dove un file
-   copre quella settimana. Sopra, il nome del mese dove comincia — se no
-   sono cinquantadue quadretti anonimi e per trovare novembre bisogna
-   contare. Le buste non ce l\u2019hanno: restano ai dodici mesi. */
-function copSettimaneHTML(target){
+/* Lo schema a settimane: una riga per mese, e dentro le settimane che
+   cadono in quel mese, col loro numero scritto sopra. Prende il posto
+   della striscia di cinquantatre caselle anonime: lì per trovare
+   novembre bisognava contare, e il numero della settimana non c'era.
+
+   Una settimana sta nel mese del suo lunedì, come nella striscia: così
+   ogni settimana compare una volta sola e quella a cavallo di capodanno
+   non si sdoppia. Accanto al mese c'è quante settimane sono coperte su
+   quante ce ne sono. */
+function schemaSettimane(target){
+  if(target==='buste') return '';
   const anno=YEAR, cop=settimaneCoperte(state.co,target);
   const gg=(STORE[state.co].giorni||{})[target]||{};
   const oggi=window.FF_OGGI?new Date(FF_OGGI):new Date();
-  /* Niente di caricato: la striscia resta grigia. Cinquantatre caselle
-     rosse su una scheda ancora vuota allarmano e non dicono niente che il
-     messaggio sopra non abbia gia\u0300 detto. */
   const vuota=!cop.size;
-  let h='<div class="copw">', mesePrec=-1;
+  /* le settimane dell'anno, divise per il mese del lunedì */
+  const perMese=[]; for(let i=0;i<12;i++) perMese.push([]);
   settimaneAnno(anno).forEach(k=>{
     const [y,n]=k.split('-W').map(Number);
-    const a=isoWeekStart(y,n), b=new Date(a); b.setUTCDate(a.getUTCDate()+6);
-    const on=cop.has(k), futura=a>oggi;
-    let tot=0; giorniTra(a.toISOString().slice(0,10), b.toISOString().slice(0,10))
-      .forEach(g=>{ tot+=gg[g]||0; });
-    /* Il mese si prende dal luned\u00ec e non dalla domenica, se no la settimana
-       a cavallo di capodanno scrive «gen» in fondo all\u2019anno. E si scrive
-       solo ogni tre mesi: in 227 pixel dodici etichette si accavallano. */
-    const m=a.getUTCMonth();
-    const et=(m!==mesePrec && m%3===0)?MESI_AB[m]:'';
-    mesePrec=m;
-    const L=weekLabel(k);
-    const tit='s'+L.num+' \u00b7 '+L.range+' \u00b7 '+(on?(tot?eur(tot):'coperta, nessun importo'):(futura?'non ancora':'manca'));
-    h+=`<span class="cw ${vuota?'fut':(futura?'fut':(on?'on':'no'))}" title="${tit}">`+
-       `<i>${et}</i></span>`;
+    const a=isoWeekStart(y,n);
+    /* lunedì a dicembre dell'anno prima: è la prima settimana di gennaio */
+    const m=(a.getUTCFullYear()<anno)?0:a.getUTCMonth();
+    perMese[m].push({k, a});
   });
+  let h='<div class="copm">';
+  for(let m=0;m<12;m++){
+    const v=perMese[m]; if(!v.length) continue;
+    const quante=v.filter(x=>cop.has(x.k)).length;
+    const passate=v.filter(x=>x.a<=oggi).length;
+    h+=`<div class="cm-r"><span class="cm-m${quante&&quante===passate?' pieno':''}">${MESI_AB[m]}</span>`;
+    v.forEach(x=>{
+      const b=new Date(x.a); b.setUTCDate(x.a.getUTCDate()+6);
+      const on=cop.has(x.k), futura=x.a>oggi;
+      let tot=0; giorniTra(x.a.toISOString().slice(0,10), b.toISOString().slice(0,10))
+        .forEach(g=>{ tot+=gg[g]||0; });
+      const L=weekLabel(x.k);
+      const tit='Settimana '+L.num+' \u00b7 '+L.range+' \u00b7 '+
+        (on?(tot?eur(tot):'coperta, nessun importo'):(futura?'non ancora':'il file manca'));
+      h+=`<span class="cm-w ${vuota?'fut':(futura?'fut':(on?'on':'no'))}" title="${tit}">${L.num}</span>`;
+    });
+    /* le righe non hanno tutte lo stesso numero di settimane: si pareggia */
+    for(let i=v.length;i<5;i++) h+='<span class="cm-w vuoto"></span>';
+    h+='</div>';
+  }
   return h+'</div>';
 }
 
@@ -2890,7 +2921,9 @@ function upCard(kind,title,tag,color,icon,desc){
     <div class="drop" id="drop-${kind}"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4l4 4"/><path d="M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg><b>Trascina qui o clicca</b><small>${kind==='buste'?'uno o più PDF':'file Excel o CSV'}</small><input type="file" id="file-${kind}" accept="${accept}" ${multiple} style="display:none"></div>
     <div id="body-${kind}"></div>
     ${mancanzeHTML(BERSAGLIO[kind])}
-    ${kind==='buste'?coverHTML('buste'):copSettimaneHTML(BERSAGLIO[kind])}
+    ${kind==='buste' ? coverHTML('buste') : `
+      <div class="cop-t">Mese per mese</div>${coverHTML(BERSAGLIO[kind])}
+      <div class="cop-t">Settimana per settimana</div>${schemaSettimane(BERSAGLIO[kind])}`}
   </div>`;
 }
 function bindUploads(root){
