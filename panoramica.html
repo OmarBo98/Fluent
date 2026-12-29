@@ -2205,6 +2205,19 @@ button{font-family:inherit}
 .ff-empty b{font-family:var(--s-disp);color:var(--s-ink)}
 /* la barra «i file ce li ho già, li rileggo» */
 /* le date che non tornano: spunta e nota */
+/* l'avviso dell'F24 finito in un altro mese */
+.f24-av-host{grid-column:1/-1}
+.f24-av{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:color-mix(in srgb,var(--amber,#b7791f) 9%,var(--s-card));
+  border:1px solid var(--amber,#b7791f);border-radius:var(--s-r);
+  padding:11px 14px;font-size:13px;color:var(--s-ink2);margin-bottom:12px}
+.f24-av span{flex:1;min-width:240px}
+.f24-av b{color:var(--s-ink)}
+.f24-av-b{border:1px solid var(--s-line2);background:var(--s-bg);color:var(--s-ink);
+  border-radius:8px;padding:6px 13px;font:inherit;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.f24-av-b:hover{border-color:var(--s-ink)}
+.f24-av-x{border:none;background:none;color:var(--s-mut);font-size:17px;cursor:pointer;padding:0 2px;line-height:1}
+.f24-av-x:hover{color:var(--s-ink)}
 .cf-d .cf-ck{width:15px;height:15px;cursor:pointer;accent-color:var(--emerald,#0f766e)}
 .cf-d td.c,.cf-d th.c{text-align:center;width:46px}
 .cf-d tr.cf-ok td{opacity:.52}
@@ -17224,6 +17237,35 @@ function computeSilent(key){
   if(vis&&sV!=null) vis.value=sV;
   return d;
 }
+/* ── Scrivere in un altro mese restando dove si e' ──────────────────
+   `applyMonth` sposta davvero il mese aperto: la pagina si ricarica
+   sotto le mani. Qui invece si entra nel mese solo il tempo di scrivere
+   — cosi' `setOverride` e `syncCurrent` finiscono nel posto giusto — e
+   poi si torna esattamente com'era. Serve all'F24, che appartiene al
+   mese in cui si paga anche quando si sta caricando un altro mese. */
+function nelMese(key, fn){
+  if(!key || key===currentKey) return fn();
+  syncCurrent();                                  /* il mese in cui siamo resta a posto */
+  const mo = co().months[key] || ensureMonth(key);
+  const s = { k:currentKey, e:emesseLordo, i:invoiceCosts, u:unassigned,
+              f:fattNonAss, o:costOverrides, oe:costOverridesEff, m:costMode };
+  currentKey = key;
+  emesseLordo = (mo.emesseLordo==null?null:mo.emesseLordo);
+  invoiceCosts = Object.assign({},mo.invoiceCosts||{});
+  unassigned = (mo.unassigned||[]).map(u=>Object.assign({},u));
+  fattNonAss = (mo.fattNonAss||[]).map(f=>Object.assign({},f));
+  costOverrides = Object.assign({},mo.overrides||{});
+  costOverridesEff = Object.assign({},mo.overridesEff||mo.overrides||{});
+  costMode = (mo.mode==='effettivi')?'effettivi':'previsti';
+  let out;
+  try { out = fn(); syncCurrent(); }
+  finally {
+    currentKey=s.k; emesseLordo=s.e; invoiceCosts=s.i; unassigned=s.u;
+    fattNonAss=s.f; costOverrides=s.o; costOverridesEff=s.oe; costMode=s.m;
+  }
+  return out;
+}
+
 function computeAzienda(nome,key){
   if(!DASH.companies[nome]) return null;
   const prima=DASH.company;
@@ -18581,25 +18623,28 @@ async function handleDoc(kind,file){
       if(r.inps!=null)setOverride('inps',r.inps); if(r.inail!=null)setOverride('inail',r.inail); if(r.irpef!=null)setOverride('irpef',r.irpef);}
     else if(kind==='f24'){const r=await readF24(copia());
       /* la delega appartiene al mese in cui si paga, non a quello aperto
-         in alto: la scadenza sta scritta sul PDF e comanda lei */
-      const prima=currentKey;
+         in alto: la scadenza sta scritta sul PDF e comanda lei.
+
+         Prima qui si cambiava mese davvero. Ma l'F24 di dicembre si paga
+         a gennaio, quindi caricandolo dopo buste e prospetto la pagina
+         saltava al mese nuovo — dove quei documenti non ci sono — e
+         sembrava che l'app li avesse dimenticati. Adesso si scrive nel
+         mese della scadenza restando dove si e', e lo si dice. */
       const dest=(r.scad&&/^\d{4}-\d{2}/.test(r.scad))?r.scad.slice(0,7):currentKey;
-      if(dest&&dest!==currentKey){
-        /* vaiAlMese, non applyMonth: cosi' si sposta anche Analisi
-           interventi, che divide con Produzione un selettore solo */
-        syncCurrent(); vaiAlMese(dest);
-      }
-      const md=(dest&&co().months[dest])||mo; md.payroll=md.payroll||{};
-      md.payroll.f24files=md.payroll.f24files||{};
-      const fkey=file.name+'#'+r.somma+'#'+r.count;
-      md.payroll.f24files[fkey]={name:file.name,at:Date.now(),scad:r.scad||null,items:r.items,
-        irpef:r.irpef,inps:r.inps,iva:r.iva,altri:r.altri,inail:r.inail||0,somma:r.somma};
-      const agg={items:[],irpef:0,inps:0,iva:0,altri:0,inail:0};
-      Object.values(md.payroll.f24files).forEach(f=>{agg.items=agg.items.concat(f.items);agg.irpef+=f.irpef;agg.inps+=f.inps;agg.iva+=(f.iva||0);agg.altri+=f.altri;agg.inail+=(f.inail||0);});
-      const rr=v=>Math.round(v*100)/100;
-      md.payroll.f24={items:agg.items,irpef:rr(agg.irpef),inps:rr(agg.inps),iva:rr(agg.iva),altri:rr(agg.altri),inail:rr(agg.inail),files:Object.keys(md.payroll.f24files)};
-      setOverride('tributi',md.payroll.f24.altri);
-      if(dest&&dest!==prima&&window.FF&&FF.avvisaMeseF24) FF.avvisaMeseF24(file.name,dest,prima);}
+      const altrove=!!(dest&&dest!==currentKey);
+      nelMese(dest, () => {
+        const md=(dest&&co().months[dest])||mo; md.payroll=md.payroll||{};
+        md.payroll.f24files=md.payroll.f24files||{};
+        const fkey=file.name+'#'+r.somma+'#'+r.count;
+        md.payroll.f24files[fkey]={name:file.name,at:Date.now(),scad:r.scad||null,items:r.items,
+          irpef:r.irpef,inps:r.inps,iva:r.iva,altri:r.altri,inail:r.inail||0,somma:r.somma};
+        const agg={items:[],irpef:0,inps:0,iva:0,altri:0,inail:0};
+        Object.values(md.payroll.f24files).forEach(f=>{agg.items=agg.items.concat(f.items);agg.irpef+=f.irpef;agg.inps+=f.inps;agg.iva+=(f.iva||0);agg.altri+=f.altri;agg.inail+=(f.inail||0);});
+        const rr=v=>Math.round(v*100)/100;
+        md.payroll.f24={items:agg.items,irpef:rr(agg.irpef),inps:rr(agg.inps),iva:rr(agg.iva),altri:rr(agg.altri),inail:rr(agg.inail),files:Object.keys(md.payroll.f24files).length};
+        setOverride('tributi',md.payroll.f24.altri);
+      });
+      if(altrove) FF.avvisaMeseF24(file.name,dest,currentKey);}
     }
     syncCurrent(); saveDash(); render(); renderDocs();
     return {ok:true};
@@ -18607,8 +18652,51 @@ async function handleDoc(kind,file){
     return {ok:false,err:(err&&err.message)||String(err)};}
   finally{ box.classList.remove('busy'); }
 }
+/* ── «questo F24 l'ho messo in un altro mese» ───────────────────────
+   Veniva gia' chiamata, ma non esisteva: il mese cambiava in silenzio e
+   non si capiva perche' i documenti di prima fossero spariti. L'avviso
+   resta finche' non lo si chiude, perche' un lampo che passa non basta
+   per una cosa che sposta i numeri in un altro mese. */
+let f24Avviso = null;
+FF.avvisaMeseF24 = function(nome, dest, restando){
+  f24Avviso = { nome, dest, restando };
+  try { renderDocs(); } catch(e){}
+};
+function f24AvvisoHTML(){
+  if(!f24Avviso) return "";
+  const et = k => k ? (MESI_IT[+k.slice(5,7)-1] + " " + k.slice(0,4)) : "—";
+  return `<div class="f24-av"><span><b>${esc(f24Avviso.nome)}</b> scade a
+    <b>${et(f24Avviso.dest)}</b>, e l\u2019ho messo l\u00ec: una delega appartiene al mese in cui
+    si paga. Tu resti su <b>${et(f24Avviso.restando)}</b>, con i documenti che hai gi\u00e0
+    caricato.</span>
+    <button type="button" class="f24-av-b" data-f24vai="${esc(f24Avviso.dest)}">Vai a ${et(f24Avviso.dest)}</button>
+    <button type="button" class="f24-av-x" data-f24chiudi="1" title="Chiudi">\u00d7</button></div>`;
+}
+if(!window.__f24AvvWired){
+  window.__f24AvvWired = 1;
+  document.addEventListener("click", e => {
+    const x = e.target.closest && e.target.closest("[data-f24chiudi]");
+    if(x){ f24Avviso=null; try{ renderDocs(); }catch(err){} return; }
+    const v = e.target.closest && e.target.closest("[data-f24vai]");
+    if(!v) return;
+    const k = v.dataset.f24vai;
+    f24Avviso = null;
+    syncCurrent(); vaiAlMese(k);
+  });
+}
+
 function renderDocs(){
   const mo=curMonthObj(),p=(mo&&mo.payroll)||{};
+  /* l'avviso sta sopra i tre riquadri, dove si sta guardando */
+  (function(){
+    const anc = $('#dropF24') && $('#dropF24').closest('.doc');
+    const host = anc && anc.parentNode; if(!host) return;
+    let d = host.querySelector('.f24-av-host');
+    if(!f24Avviso){ if(d) d.remove(); return; }
+    if(!d){ d=document.createElement('div'); d.className='f24-av-host';
+            host.insertBefore(d, host.firstChild); }
+    d.innerHTML = f24AvvisoHTML();
+  })();
   const set=(sel,html,ok)=>{const e=$(sel);if(!e)return;e.innerHTML=html;const b=e.closest('.doc');if(b)b.classList.toggle('ok',!!ok);};
   if(p.manodopera!=null&&p.busteList&&p.busteList.length){
     const np=(p.bustePages||0)-(p.busteEmpty||0);
