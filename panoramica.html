@@ -2207,6 +2207,16 @@ button{font-family:inherit}
 /* le date che non tornano: spunta e nota */
 /* il conto delle righe lette dopo un caricamento */
 .ff-rep-host{grid-column:1/-1}
+/* i totali stanno sui previsti ma ci sono fatture caricate */
+.cmode-ko{background:color-mix(in srgb,var(--amber,#b7791f) 10%,#fff);
+  border:1px solid var(--amber,#b7791f);border-radius:10px;padding:10px 14px;
+  font-size:12.5px;color:var(--s-ink2);margin:10px 0 2px}
+.cmode-ko b{color:var(--s-ink)}
+/* quanto resta fuori dai costi finché non è assegnato */
+.panel.assign .ass-ko{background:color-mix(in srgb,var(--amber,#b7791f) 10%,#fff);
+  border:1px solid var(--amber,#b7791f);border-radius:10px;padding:10px 14px;
+  font-size:13px;color:var(--s-ink2);margin:10px 0 4px}
+.panel.assign .ass-ko b{color:var(--s-ink)}
 .ff-rep{display:flex;align-items:center;gap:12px;background:var(--s-card);
   border:1px solid var(--s-line2);border-radius:var(--s-r);padding:10px 14px;
   font-size:12.5px;color:var(--s-mut);margin-bottom:12px}
@@ -18112,11 +18122,23 @@ function render(){
                       :'Clicca per modificare solo l\'effettivo')}">${ovE||ve?eur(ve)+(ovE?man:''):'—'}</td>
       <td class="n ce-diff ${dCls}">${dTxt}</td></tr>`;
   });
+  /* Se il mese ha delle fatture caricate ma i totali stanno sui costi
+     medi previsti, quello che si legge non viene da quelle fatture: e'
+     una stima. Senza dirlo, si carica un file e si guarda un numero che
+     non si muove, senza capire perche'. */
+  const fattMese = (() => { const mo = curMonthObj();
+    const v = (mo && mo.ricevuteDocs) || [];
+    return { n:v.length, tot:r2b(v.reduce((a,x) => a + (x.ivato || 0), 0)) }; })();
+  const avvisoModo = (!d.eff && fattMese.n)
+    ? `<div class="cmode-ko">Stai guardando i <b>costi medi previsti</b>: sono una stima, e
+        <b>non vengono dalle fatture</b>. Questo mese ne hai caricate ${fattMese.n} per
+        ${eur(fattMese.tot)} \u2014 per vederle nei totali scegli <b>Costi effettivi del mese</b>.</div>`
+    : "";
   const toggle=`<div class="cmode" role="tablist">
       <span class="cmode-lab">I totali del mese usano</span>
       <button class="cmode-b ${d.eff?'':'on'}" data-mode="previsti" role="tab" aria-selected="${!d.eff}">Costi medi previsti</button>
       <button class="cmode-b ${d.eff?'on':''}" data-mode="effettivi" role="tab" aria-selected="${d.eff}">Costi effettivi del mese</button>
-    </div>`;
+    </div>${avvisoModo}`;
   const ph = `Le due colonne rispondono a due domande diverse. <b>Medi previsti</b>: quanto ti aspetti di spendere. Non si muove da sola — né i file che carichi né le bollette assegnate sulla lavagna la toccano. Clicca un importo per cambiarla: quello che scrivi vale per tutti i mesi di questa azienda, ed è lo stesso numero dei parametri. <b>Effettivi del mese</b>: quello che risulta dai documenti di questo mese, e cambia a ogni file che carichi; lì un importo scritto a mano vale solo per il mese aperto (campo vuoto = torna automatico). La colonna scelta qui sopra è quella che alimenta EBITDA, IVA e pareggio, ed è evidenziata in tabella.`;
   const costi=`<div class="panel"><div class="eyebrow">Dettaglio</div><h3>Voci di costo (lorde)</h3>
     ${quadranti(dPrev,dEff)}
@@ -18221,8 +18243,20 @@ function assignBoard(d){
   }).join('');
 
   const lavTitle = 'Assegna le fatture a una voce di costo';
+  /* Quanto delle fatture del mese e' ancora fuori dai conti. Era scritto
+     in coda, piccolo, e senza la conseguenza: chi guardava i costi non
+     capiva perche' fossero piu' bassi del totale delle fatture. */
+  const docTot = (() => { const mo = curMonthObj();
+    return r2b(((mo && mo.ricevuteDocs) || []).reduce((a, d) => a + (d.ivato || 0), 0)); })();
+  const avviso = free.length
+    ? `<div class="ass-ko"><b>${eur(freeTot)}</b> di fatture di questo mese
+        ${free.length === 1 ? "non è assegnato" : "non sono assegnati"} a nessuna voce:
+        finché restano qui <b>non entrano nei costi del mese</b>.${
+        docTot ? ` In tutto le fatture ricevute del mese sono ${eur(docTot)}.` : ""}</div>`
+    : "";
   return `<div class="panel assign"><div class="eyebrow">Da assegnare · costi del mese</div>
       <h3>${lavTitle}</h3>
+      ${avviso}
       <p class="ph">Scegli la voce dal menu, oppure trascina la fattura su una qualsiasi voce. <b>L'app se lo ricorda</b>: quel fornitore finisce in quella voce in tutti i mesi, anche quelli già caricati e quelli che verranno. Le assegnazioni entrano nei <b>costi del mese</b> — i medi previsti restano quelli che hai deciso tu.</p>
       <div class="pool" id="pool">${pool}</div>
       ${groups}
