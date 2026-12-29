@@ -6270,6 +6270,7 @@ function disegna(area){
   /* il conto dell'ultimo caricamento si ridisegna con l'area: applicare
      un file fa un render, e senza questo il messaggio sparirebbe subito */
   try { FF.mostraReport && FF.mostraReport(); } catch(e){ console.warn("report:", e); }
+  try { FF.mostraAvvisoF24 && FF.mostraAvvisoF24(); } catch(e){ console.warn("avviso f24:", e); }
 }
 
 function go(id, push){
@@ -18624,8 +18625,23 @@ async function readBuste(buf){
 /* ---- Estratto conto bancario (.xls testuale/TSV, formato italiano) ----
    Estrae le deleghe F24 ("Imposte e tasse:Delega Unificata"), per data valuta e importo. */
 
+/* Il mese «aperto» e' una variabile di questo blocco, e parte vuota:
+   chi carica un documento dai riquadri della shell senza essere mai
+   passato da Produzione la trovava a null, e il file veniva buttato
+   con un avviso scritto in un riquadro che non stava guardando.
+   Lo store pero' il mese se lo ricorda: si riprende da li'. */
+function chiaveViva(){
+  if(FF_FORZA) return FF_FORZA;
+  if(currentKey) return currentKey;
+  const c=co(); const k=c&&c.current;
+  if(k && /^\d{4}-\d{2}$/.test(k)){ currentKey=k; return k; }
+  /* nessun mese nemmeno nello store: si prende il piu' recente che c'e' */
+  const avuti=Object.keys((c&&c.months)||{}).filter(x=>/^\d{4}-\d{2}$/.test(x)).sort();
+  if(avuti.length){ currentKey=avuti[avuti.length-1]; return currentKey; }
+  return null;
+}
 function curMonthObj(){
-  const k=FF_FORZA||currentKey;
+  const k=chiaveViva();
   if(!k) return null;
   /* il mese scelto nella finestra puo' non esistere ancora: si crea */
   return co().months[k]||ensureMonth(k);
@@ -18691,7 +18707,22 @@ async function handleDoc(kind,file){
     if(!file||typeof file.arrayBuffer!=='function') throw new Error('file non valido');
     const buf=await file.arrayBuffer();
     const pdfBytes=new Uint8Array(buf.slice(0));
-    const mo=curMonthObj(); if(!mo){st.textContent='seleziona prima un mese';return;}
+    let mo=curMonthObj();
+    if(!mo && kind==='f24'){
+      /* la delega dice da sola in che mese sta: si apre quello */
+      try{
+        const r0=await readF24(pdfBytes.slice().buffer);
+        if(r0 && r0.scad && /^\d{4}-\d{2}/.test(r0.scad)){
+          currentKey=r0.scad.slice(0,7); ensureMonth(currentKey);
+          co().current=currentKey; mo=curMonthObj();
+        }
+      }catch(e){ console.warn('F24 senza mese:', e); }
+    }
+    if(!mo){
+      st.textContent='seleziona prima un mese';
+      try{ FF.avvisaNienteMese && FF.avvisaNienteMese(kind, file.name); }catch(e){}
+      return;
+    }
     mo.payroll=mo.payroll||{};
     if(kind==='buste'){
       const netti=await readBuste(buf);                       // [{page,value}]
@@ -18808,9 +18839,38 @@ let f24Avviso = null;
 FF.avvisaMeseF24 = function(nome, dest, restando){
   f24Avviso = { nome, dest, restando };
   try { renderDocs(); } catch(e){}
+  /* l'F24 si carica quasi sempre dai riquadri della shell, non dal
+     vecchio riquadro di Produzione: l'avviso va messo li', e rimesso
+     dopo i render che partono quando si applica un file. */
+  [0, 300, 900].forEach(ms => setTimeout(() => {
+    try { FF.mostraAvvisoF24(); } catch(e){ console.warn("avviso f24:", e); }
+  }, ms));
+};
+FF.avvisaNienteMese = function(kind, nome){
+  const eti = {buste:"le buste paga", prosp:"il prospetto contabile", f24:"l'F24"}[kind] || "il documento";
+  f24Avviso = { niente:true, eti, nome:nome||"" };
+  try { FF.mostraAvvisoF24(); } catch(e){}
+  [300, 900].forEach(ms => setTimeout(() => { try{ FF.mostraAvvisoF24(); }catch(e){} }, ms));
+};
+FF.mostraAvvisoF24 = function(){
+  const box = document.querySelector('.ff-nm-box[data-nm="nm-f24"]');
+  const host = (box && box.parentNode)
+            || ($('#dropF24') && $('#dropF24').closest('.doc') && $('#dropF24').closest('.doc').parentNode);
+  if(!host) return;
+  let d = host.querySelector('.f24-av-host');
+  if(!f24Avviso){ if(d) d.remove(); return; }
+  if(!d){ d=document.createElement('div'); d.className='f24-av-host';
+          host.insertBefore(d, host.firstChild); }
+  d.innerHTML = f24AvvisoHTML();
 };
 function f24AvvisoHTML(){
   if(!f24Avviso) return "";
+  if(f24Avviso.niente){
+    const n=f24Avviso.nome?(" <b>"+String(f24Avviso.nome).replace(/[<>&]/g,"")+"</b>"):"";
+    return `<div class="f24-av"><b>Non ho un mese dove metterlo.</b> Ho letto`+n+
+      ` ma non c’è nessun mese aperto per questa azienda: `+f24Avviso.eti+
+      ` non è stato registrato. Apri o crea il mese in <b>Costi · Documenti del mese</b> e ricaricalo.</div>`;
+  }
   const et = k => k ? (MESI_IT[+k.slice(5,7)-1] + " " + k.slice(0,4)) : "—";
   return `<div class="f24-av"><span><b>${esc(f24Avviso.nome)}</b> scade a
     <b>${et(f24Avviso.dest)}</b>, e l\u2019ho messo l\u00ec: una delega appartiene al mese in cui
@@ -18823,27 +18883,20 @@ if(!window.__f24AvvWired){
   window.__f24AvvWired = 1;
   document.addEventListener("click", e => {
     const x = e.target.closest && e.target.closest("[data-f24chiudi]");
-    if(x){ f24Avviso=null; try{ renderDocs(); }catch(err){} return; }
+    if(x){ f24Avviso=null; try{ renderDocs(); }catch(err){}
+           try{ FF.mostraAvvisoF24(); }catch(err){} return; }
     const v = e.target.closest && e.target.closest("[data-f24vai]");
     if(!v) return;
     const k = v.dataset.f24vai;
     f24Avviso = null;
+    try { FF.mostraAvvisoF24(); } catch(err){}
     syncCurrent(); vaiAlMese(k);
   });
 }
 
 function renderDocs(){
   const mo=curMonthObj(),p=(mo&&mo.payroll)||{};
-  /* l'avviso sta sopra i tre riquadri, dove si sta guardando */
-  (function(){
-    const anc = $('#dropF24') && $('#dropF24').closest('.doc');
-    const host = anc && anc.parentNode; if(!host) return;
-    let d = host.querySelector('.f24-av-host');
-    if(!f24Avviso){ if(d) d.remove(); return; }
-    if(!d){ d=document.createElement('div'); d.className='f24-av-host';
-            host.insertBefore(d, host.firstChild); }
-    d.innerHTML = f24AvvisoHTML();
-  })();
+  try { FF.mostraAvvisoF24 && FF.mostraAvvisoF24(); } catch(e){}
   const set=(sel,html,ok)=>{const e=$(sel);if(!e)return;e.innerHTML=html;const b=e.closest('.doc');if(b)b.classList.toggle('ok',!!ok);};
   if(p.manodopera!=null&&p.busteList&&p.busteList.length){
     const np=(p.bustePages||0)-(p.busteEmpty||0);
@@ -19085,7 +19138,7 @@ window.FFP = {
   rileggiFile: rileggiFile, mesiSenzaDettaglio: mesiSenzaDettaglio,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   colIndex: colIndex, colData: colData, eNotaCredito: eNotaCredito, segnaNC: segnaNC,
-  chiaveDoc: chiaveDoc, fondiDocs: fondiDocs,
+  chiaveDoc: chiaveDoc, fondiDocs: fondiDocs, chiaveViva: chiaveViva,
   scadenze: scadenze, scadPerche: scadPerche, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
   scartoKey: scartoKey, scartoStato: scartoStato, scartoSegna: scartoSegna,
   scartoNota: scartoNota, scartiStore: scartiStore,
