@@ -11781,6 +11781,7 @@ FF.renderBuste = function(){
        svuotare: aspettare che si apra l'altra pagina vorrebbe dire
        tenere lo stesso importo in due posti finché non ci passi */
     if (FF.sincronizzaContributi) FF.sincronizzaContributi(false);
+    if (FF.sincronizzaCollaboratori) FF.sincronizzaCollaboratori(false);
   }
 
   const B2 = FF.busteDelDettaglio();
@@ -18743,6 +18744,9 @@ async function handleDoc(kind,file){
       mo.payroll.busteEmpty=empty;
       mo.payroll.busteList=Object.keys(mo.payroll.busteFiles);
       setOverride('manodopera',tot);
+      /* i fogli dei collaboratori non stanno in questo totale: la loro
+         voce di costo si riempie subito, se no il mese resta senza */
+      try { FF.collabDopoCarico && FF.collabDopoCarico(); } catch(e){}
     }
     else{ const copia=()=>pdfBytes.slice().buffer;
       if(kind==='prosp'){ const txt=await pdfText(copia());const r=parseProspetto(txt);mo.payroll.prospetto=r;mo.payroll.prospName=file.name;mo.payroll.prospAt=Date.now();
@@ -18844,6 +18848,19 @@ FF.avvisaMeseF24 = function(nome, dest, restando){
      dopo i render che partono quando si applica un file. */
   [0, 300, 900].forEach(ms => setTimeout(() => {
     try { FF.mostraAvvisoF24(); } catch(e){ console.warn("avviso f24:", e); }
+  }, ms));
+};
+/* Un foglio di collaboratore (compenso invece di retribuzione, niente
+   TFR, contributi intestati al percipiente) non e' manodopera: ha una
+   voce di costo sua. Prima quella voce nasceva a zero e si riempiva solo
+   aprendo «Buste paga e dipendenti», quindi nei costi del mese il
+   compenso non c'era e sembrava che l'app non avesse letto la pagina.
+   Adesso si riempie appena il PDF e' letto. Un valore scritto a mano
+   resta com'e': sincronizzaCollaboratori non forza mai. */
+FF.collabDopoCarico = function(){
+  [0, 300, 900].forEach(ms => setTimeout(() => {
+    try { FF.sincronizzaCollaboratori && FF.sincronizzaCollaboratori(false); }
+    catch(e){ console.warn("collaboratori:", e); }
   }, ms));
 };
 FF.avvisaNienteMese = function(kind, nome){
@@ -18998,10 +19015,15 @@ function deleteDoc(kind,name){
     if(p.busteFiles) delete p.busteFiles[name];
     const rest=Object.keys(p.busteFiles||{});
     if(rest.length){
-      let tot=0,pages=0,empty=0;
-      rest.forEach(k=>{(p.busteFiles[k].netti||[]).forEach(n=>{pages++; if(n.value!=null)tot+=n.value; else empty++;});});
+      /* come in handleDoc: i fogli dei collaboratori hanno una voce di
+         costo loro e non sono manodopera, qui come la' */
+      let tot=0,pages=0,empty=0,collab=0,collabN=0;
+      rest.forEach(k=>{(p.busteFiles[k].netti||[]).forEach(n=>{pages++;
+        if(n.value==null){empty++;return;}
+        if(n.collab){collab+=n.value;collabN++;} else tot+=n.value;});});
       tot=Math.round(tot*100)/100;
       p.manodopera=tot; p.bustePages=pages; p.busteEmpty=empty; p.busteList=rest;
+      p.collabTot=Math.round(collab*100)/100; p.collabN=collabN;
       setOverride('manodopera',tot);
     } else {
       delete p.busteFiles; p.manodopera=null; p.bustePages=0; p.busteEmpty=0; p.busteList=[];
