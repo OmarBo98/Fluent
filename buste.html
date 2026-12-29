@@ -5992,11 +5992,26 @@ function barraRilettura(area){
   const eti = area.rilegge.eti || RILEGGE[che].eti;
 
   FluentUp.quantiInArchivio(rilBox(che)).then(q => {
-    if (!q.conByte) return;                 // niente file: niente da offrire
     const ms = rilMancano(che);
+    /* niente file e niente che manchi: non c'e' nulla da dire */
+    if (!q.conByte && !ms.length) return;
+
     const d = document.createElement("div");
     d.id = "ffRil-" + area.id;
     d.className = "ff-ril" + (ms.length ? " manca" : "");
+
+    if (!q.conByte){
+      /* Manca il dettaglio ma il file non e' piu' in archivio, o c'e'
+         solo il suo nome: rileggere non e' possibile, e tacere lascia
+         l'area vuota senza spiegazione. Si dice che va ricaricato. */
+      d.innerHTML = `<span><b>${rilMesiInParole(ms)}</b>: ${eti} ci sono come totale, ma
+        non una per una, e di quei file l'archivio non ha pi\u00f9 il contenuto.
+        Vanno ricaricati.</span>
+        <button class="ff-ril-b" data-rilvai="arc-nuovo">Vai a caricarli</button>`;
+      slot.insertBefore(d, slot.firstChild);
+      return;
+    }
+
     d.innerHTML = (ms.length
         ? `<span><b>${rilMesiInParole(ms)}</b>: ${eti} ci sono, ma di quei file
              l'app aveva tenuto solo i totali. Rileggendoli il dettaglio torna.</span>`
@@ -6014,6 +6029,8 @@ function barraRilettura(area){
 }
 
 document.addEventListener("click", e => {
+  const vai = e.target.closest ? e.target.closest("[data-rilvai]") : null;
+  if (vai){ FF.go(vai.dataset.rilvai); return; }
   const b = e.target.closest ? e.target.closest("[data-ril]") : null;
   if (!b) return;
   rilettoFatto[b.dataset.rilarea] = 1;      // a mano: niente secondo giro da solo
@@ -11249,10 +11266,50 @@ FF.renderScadenziario = function(){
       data-scadf="${f.k}">${f.t}${n != null ? ` <i>${n}</i>` : ""}</button>`;
   }).join("");
 
-  const corpo = !righe.length
-    ? `<p class="ff-group-d" style="margin:14px 0 0">Nessuna scadenza${
-        scadFiltro === "tutte" ? "" : " con questo filtro"}. Le scadenze arrivano dalle
-        fatture ricevute che carichi; puoi anche aggiungerne una a mano qui sotto.</p>`
+  /* Una tabella senza righe non spiega niente. Qui si dice quale delle
+     situazioni possibili e' la propria, e che cosa fare per uscirne. */
+  const vuoto = () => {
+    if (scadFiltro !== "tutte" && tutte.length)
+      return `<p class="ff-group-d" style="margin:14px 0 0">Nessuna scadenza con questo
+        filtro. Prova <b>Tutte</b>: in archivio ce ne sono ${tutte.length}.</p>`;
+    const W = P.scadPerche ? P.scadPerche(FF.scadAz()) : {caso:"niente"};
+    const az = tutteAz ? "nessuna delle due aziende" : esc(azEt(FF.scadAz()));
+    const vai = `<button class="ff-link" data-area="arc-nuovo">Inizio nuovo mese</button>`;
+    const mesi = n => n === 1 ? "un mese" : n + " mesi";
+    let t;
+    if (W.caso === "soloTotali" || W.caso === "inParte"){
+      /* i file ci sono stati, ma ne erano rimasti solo i totali di costo */
+      t = `Di ${mesi(W.mancanti.length)} le fatture ricevute ci sono come costo, ma non una
+        per una: quei file erano stati letti quando l'app teneva solo i totali, e le
+        scadenze si leggono dalla singola fattura.
+        <b>Ricarica le fatture ricevute</b> di ${W.mancanti.map(k =>
+          MESI_IT[+k.slice(5,7)-1] + " " + k.slice(0,4)).join(", ")} da ${vai}
+        e le scadenze compaiono da sole.`;
+      if (W.caso === "inParte") t += ` Degli altri mesi ${W.docs} fatture ci sono gi\u00e0.`;
+    } else if (W.caso === "tuttoFuori"){
+      const pz = [];
+      if (W.pagate) pz.push(W.pagate === 1 ? "una segnata come pagata" : W.pagate + " segnate come pagate");
+      if (W.tolte)  pz.push(W.tolte === 1 ? "una tolta dallo scadenziario" : W.tolte + " tolte dallo scadenziario");
+      t = `${W.docs === 1 ? "L'unica fattura ricevuta in archivio \u00e8 gi\u00e0 sistemata"
+                          : "Le " + W.docs + " fatture ricevute in archivio sono tutte gi\u00e0 sistemate"}${
+        pz.length ? ": " + pz.join(" e ") : ""}. Non resta niente da pagare.`;
+    } else if (W.caso === "altro"){
+      const quante = W.docs === 1 ? "C'\u00e8 una fattura ricevuta" : "Ci sono " + W.docs + " fatture ricevute";
+      const note = !W.note ? "" : W.note === W.docs
+        ? (W.docs === 1 ? ", ed \u00e8 una nota di credito, che non si paga"
+                        : ", e sono tutte note di credito, che non si pagano")
+        : `, di cui ${W.note === 1 ? "una nota di credito" : W.note + " note di credito"}, che non si ${W.note === 1 ? "paga" : "pagano"}`;
+      const sz = !W.senzaScad ? "" : W.senzaScad === 1
+        ? ". Una non ha una data di scadenza leggibile"
+        : `. ${W.senzaScad} non hanno una data di scadenza leggibile`;
+      t = quante + note + sz + `. Se ti aspettavi delle scadenze, aggiungine una a mano qui sotto.`;
+    } else {
+      t = `Per ${az} non risultano fatture ricevute caricate. Le scadenze si leggono da
+        quelle: caricale da ${vai}, oppure aggiungi una scadenza a mano qui sotto.`;
+    }
+    return `<p class="ff-group-d" style="margin:14px 0 0">${t}</p>`;
+  };
+  const corpo = !righe.length ? vuoto()
     : `<div class="scad-wrap"><table class="scad">
       <thead><tr><th>Scadenza</th><th>Fornitore</th><th>Numero</th><th>Data fattura</th>${
         tutteAz ? "<th>Azienda</th>" : ""}<th class="n">Importo</th>
@@ -16929,6 +16986,38 @@ function scadenze(soloAz){
   return out.sort((a, b) => (a.scad < b.scad ? -1 : a.scad > b.scad ? 1 : 0)
     || (b.imp - a.imp));
 }
+/* Perche' la tabella e' vuota. Una tabella senza righe non dice niente:
+   puo' voler dire «non hai caricato niente», «i file ci sono ma l'app ne
+   aveva tenuto solo i totali» oppure «e' tutto pagato», e sono tre
+   situazioni con tre rimedi diversi. */
+function scadPerche(soloAz){
+  const aziende = soloAz ? [soloAz] : Object.keys(DASH.companies || {});
+  let mesiConCosti = 0, mesiConDocs = 0, docs = 0, note = 0, senzaScad = 0;
+  const mancanti = [];
+  aziende.forEach(az => {
+    const c = DASH.companies[az]; if (!c || !c.months) return;
+    Object.keys(c.months).forEach(k => {
+      const mo = c.months[k] || {};
+      const haCosti = !!(mo.invoiceCosts && Object.keys(mo.invoiceCosts).length) ||
+                      !!mo.xlsRicevuteAt || !!mo.xlsRicevuteName;
+      const v = mo.ricevuteDocs || [];
+      if (haCosti) mesiConCosti++;
+      if (v.length){ mesiConDocs++; docs += v.length;
+        v.forEach(d => { if ((d.ivato||0) <= 0) note++; else if (!d.scad) senzaScad++; });
+      } else if (haCosti) mancanti.push(k);
+    });
+  });
+  const S = scadStore();
+  const tolte = S.via.length, pagate = Object.keys(S.pagate).filter(k => (S.pagate[k]||{}).pag).length;
+  let caso = "niente";                       /* non c'e' proprio nessuna fattura ricevuta */
+  if (mancanti.length && !mesiConDocs) caso = "soloTotali";
+  else if (mancanti.length) caso = "inParte";
+  else if (docs && !note && !senzaScad) caso = "tuttoFuori";   /* tolte o pagate */
+  else if (docs) caso = "altro";
+  return { caso, mesiConCosti, mesiConDocs, docs, note, senzaScad,
+           mancanti:mancanti.sort(), tolte, pagate };
+}
+
 function scadSegna(key, pagata){
   const S = scadStore();
   S.pagate[key] = { pag: !!pagata, at: Date.now() };
@@ -18648,7 +18737,7 @@ window.FFP = {
   rileggiFile: rileggiFile, mesiSenzaDettaglio: mesiSenzaDettaglio,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   colIndex: colIndex, colData: colData, eNotaCredito: eNotaCredito, segnaNC: segnaNC,
-  scadenze: scadenze, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
+  scadenze: scadenze, scadPerche: scadPerche, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
   scadTogli: scadTogli, scadRimetti: scadRimetti, scadStore: scadStore,
   scadenzaDi: scadenzaDi, GG_SCADENZA: GG_SCADENZA,
   company: function(){ return DASH.company; },
