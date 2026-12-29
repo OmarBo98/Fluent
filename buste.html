@@ -18872,13 +18872,40 @@ function renderFileList(){
 function deleteDoc(kind,name){
   const mo=curMonthObj(); const p=(mo&&(mo.payroll=mo.payroll||{}))||{};
   if(!mo)return;
+  /* Cancellare un file di fatture.
+
+     Qui c'era un residuo di quando il mese teneva solo i totali: si
+     azzeravano `invoiceCosts` e `unassigned` e si toglieva il nome del
+     file, ma le righe — `emesseDocs`, `ricevuteDocs` — restavano tutte.
+     Due conseguenze, tutte e due mute:
+
+     · lo stato restava sbilenco: zero costi in Panoramica e intanto le
+       fatture ancora in archivio, con le loro scadenze nello scadenziario;
+     · con i caricamenti settimanali era peggio: cancellando il file di
+       UNA settimana si azzeravano i costi dell'INTERO mese, comprese le
+       settimane che non si volevano toccare.
+
+     Adesso si tolgono le righe di quel file soltanto, e i totali si
+     rifanno da quelle rimaste: cancellare una settimana lascia le altre
+     dove sono. */
+  const altriFile = (docs, name) => [...new Set((docs||[]).map(d=>d.f).filter(Boolean))]
+                                      .filter(f => f !== name);
   if(kind==='emesse'){
-    mo.emesseLordo=null; delete mo.xlsEmesseName;
-    emesseLordo=null;
+    const resta = altriFile(mo.emesseDocs, name);
+    mo.emesseDocs = (mo.emesseDocs||[]).filter(d => d.f !== name);
+    rifaiEmesse(mo);
+    if(resta.length){ mo.xlsEmesseName = resta[resta.length-1]; }
+    else { delete mo.xlsEmesseName; delete mo.xlsEmesseAt; mo.emesseLordo = null; }
+    emesseLordo = (mo.emesseLordo==null?null:mo.emesseLordo);
   }
   else if(kind==='ricevute'){
-    mo.invoiceCosts={}; mo.unassigned=[]; delete mo.xlsRicevuteName;
-    invoiceCosts={}; unassigned=[];
+    const resta = altriFile(mo.ricevuteDocs, name);
+    mo.ricevuteDocs = (mo.ricevuteDocs||[]).filter(d => d.f !== name);
+    rifaiRicevute(mo);          /* rifa' costi, non assegnati e dettaglio */
+    if(resta.length){ mo.xlsRicevuteName = resta[resta.length-1]; }
+    else { delete mo.xlsRicevuteName; delete mo.xlsRicevuteAt; }
+    invoiceCosts = Object.assign({}, mo.invoiceCosts||{});
+    unassigned = (mo.unassigned||[]).map(u => Object.assign({}, u));
   }
   else if(kind==='buste'){
     if(p.busteFiles) delete p.busteFiles[name];
