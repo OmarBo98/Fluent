@@ -6154,6 +6154,8 @@ FF.meseCambiato = function(key){
   if (!I || !I.vaiAlPeriodo || !/^\d{4}-\d{2}$/.test(key || "")) return;
   I.vaiAlPeriodo(+key.slice(0, 4), +key.slice(5) - 1);
   renderPerNota();
+  /* il mese nuovo ha le sue caselle: si riempiono senza aprire niente */
+  if (FF.allineaVociCosto) FF.allineaVociCosto();
 };
 
 /* Analisi interventi si sposta da solo quando carichi un elenco: va sul mese
@@ -7074,6 +7076,7 @@ FF.boot = function(){
   wire();
   route(false);
   stAvvia();
+  FF.allineaVociCosto();
 };
 
 /* =========================================================================
@@ -18876,7 +18879,7 @@ FF.avvisaMeseF24 = function(nome, dest, restando){
    Ognuna di queste ha la sua guardia dentro (mese diverso, dati
    mancanti) e nessuna forza mai: un importo corretto a mano resta.
    Tre giri, perche' lo store e le altre viste si assestano dopo. */
-FF.dopoIlCarico = function(che){
+FF.dopoIlCarico = function(che, tempi){
   const giri = {
     buste: () => {
       FF.sincronizzaTassoInail    && FF.sincronizzaTassoInail();      // prima il tasso: i premi dipendono da lui
@@ -18891,9 +18894,23 @@ FF.dopoIlCarico = function(che){
     }
   };
   const g = giri[che]; if (!g) return;
-  [0, 300, 900].forEach(ms => setTimeout(() => {
+  const quando = (tempi && tempi.length) ? tempi : [0, 300, 900];
+  quando.forEach(ms => setTimeout(() => {
     try { g(); } catch(e){ console.warn("dopo il carico (" + che + "):", e); }
   }, ms));
+};
+
+/* Le stesse caselle, per i file che erano gia' in archivio.
+   Appendere l'allineamento al solo caricamento non bastava: chi aveva
+   buste e consumi di mesi scorsi doveva ricaricarli per vedersi riempire
+   il dettaglio. Adesso si allinea anche all'apertura dell'app e ogni
+   volta che cambia il mese o l'azienda — che e' poi quando le caselle da
+   guardare diventano altre. Nessuna di queste funzioni forza niente:
+   quello che hai scritto a mano resta dov'e'. */
+FF.allineaVociCosto = function(){
+  const tempi = [400, 1400, 3000];
+  FF.dopoIlCarico("buste",   tempi);
+  FF.dopoIlCarico("consumi", tempi);
 };
 /* il nome di prima, per chi lo chiamava */
 FF.collabDopoCarico = function(){ FF.dopoIlCarico("buste"); };
