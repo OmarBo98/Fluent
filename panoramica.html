@@ -7250,7 +7250,8 @@ FF.applicaBuste = function(){
 const DOPPIONI = {
   manodopera:"busta paga", materiali:"materiale consumato", carburante:"carburante",
   inps:"inps ivs", tfr:"tfr", farruggio:"consulente del lavoro", leasing:"leasing furgone",
-  lavaggio:"lavaggio", formazione:"formazione", inail:"inail", bonus:"bonus"
+  lavaggio:"lavaggio", formazione:"formazione", inail:"inail", bonus:"bonus",
+  collab:"il foglio di ogni collaboratore, gia' per nome"
 };
 /* Voci che non sono un costo accessorio d'esercizio del mese. */
 const ESCLUSE = { ammort:"ammortamento, non è un costo accessorio",
@@ -16747,6 +16748,13 @@ const LINES = [
      ogni costo del personale; varia col mese e non ha una media di
      partenza — lo si scrive quando c'è. */
   {key:'bonus',      label:'Bonus e premi',                  def:0,    bucket:'var', e44:false, src:'fixed'},
+  /* I fogli dei collaboratori stanno nello stesso libro unico dei cedolini
+     ma non sono manodopera: compenso invece di retribuzione, niente TFR.
+     Hanno una voce loro, riempita dal netto corrisposto letto sui fogli.
+     Niente IVA, come ogni costo del personale. Resta fuori da
+     COSTI_MANODOPERA apposta: il «di cui manodopera» deve continuare a
+     corrispondere ai cedolini dei dipendenti, se no il confronto salta. */
+  {key:'collab',     label:'Collaboratori (compensi)',        def:0,    bucket:'var', e44:false, src:'fixed'},
   {key:'imprevisti', label:'Imprevisti',                    def:0,    bucket:'var', e44:true,  src:'fixed'},
   {key:'noleggio_nsa',label:'Noleggio attrezzature NSA',    def:2440, bucket:'fix', e44:true, src:'fixed', co:'Sanitech'},
   {key:'tfr',        label:'TFR',                            def:500,  bucket:'fix', e44:false, src:'fixed', keepEff:true, defByCo:{Sanitech:500,NSA:250}},
@@ -16887,7 +16895,7 @@ let costMode = 'previsti';     // 'previsti' (medi previsti) | 'effettivi' (cost
    Tutto il resto è escluso dal calcolo del mese in questa modalità. */
 const EFF_INVOICE = ['tfr','pol_inf','dinamica','pol_furg','banca','bollati','ccia','affitto','vidima','deposito'];
 const EFF_MANUAL  = ['multe','royalties','imprevisti'];
-const EFF_KEYS    = new Set(['manodopera', ...EFF_INVOICE, ...EFF_MANUAL]);
+const EFF_KEYS    = new Set(['manodopera', 'collab', ...EFF_INVOICE, ...EFF_MANUAL]);
 
 /* Royalties: non sono una media da impostare, si calcolano dal fatturato
    imponibile del mese — il 6%, meno la riduzione del 40% — come nel foglio
@@ -18744,6 +18752,8 @@ async function handleDoc(kind,file){
       mo.payroll.busteEmpty=empty;
       mo.payroll.busteList=Object.keys(mo.payroll.busteFiles);
       setOverride('manodopera',tot);
+      if(collab>0) setOverride('collab',Math.round(collab*100)/100);
+      else dropOverride('collab');
       /* i fogli dei collaboratori non stanno in questo totale: la loro
          voce di costo si riempie subito, se no il mese resta senza */
       try { FF.collabDopoCarico && FF.collabDopoCarico(); } catch(e){}
@@ -19025,9 +19035,13 @@ function deleteDoc(kind,name){
       p.manodopera=tot; p.bustePages=pages; p.busteEmpty=empty; p.busteList=rest;
       p.collabTot=Math.round(collab*100)/100; p.collabN=collabN;
       setOverride('manodopera',tot);
+      if(collab>0) setOverride('collab',Math.round(collab*100)/100);
+      else dropOverride('collab');
     } else {
       delete p.busteFiles; p.manodopera=null; p.bustePages=0; p.busteEmpty=0; p.busteList=[];
+      p.collabTot=0; p.collabN=0;
       dropOverride('manodopera');   // torna al valore medio previsto
+      dropOverride('collab');
     }
   }
   else if(kind==='prosp'){
