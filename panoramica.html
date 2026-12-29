@@ -2204,6 +2204,17 @@ button{font-family:inherit}
 .ff-empty{background:var(--s-card);border:1px dashed var(--s-line2);border-radius:var(--s-r);padding:30px 24px;text-align:center;color:var(--s-mut)}
 .ff-empty b{font-family:var(--s-disp);color:var(--s-ink)}
 /* la barra «i file ce li ho già, li rileggo» */
+/* le date che non tornano: spunta e nota */
+.cf-d .cf-ck{width:15px;height:15px;cursor:pointer;accent-color:var(--emerald,#0f766e)}
+.cf-d td.c,.cf-d th.c{text-align:center;width:46px}
+.cf-d tr.cf-ok td{opacity:.52}
+.cf-d tr.cf-ok .cf-b{opacity:.7}
+.cf-d tr.cf-nt td{padding-top:0;border-top:none}
+.cf-nota{width:100%;max-width:640px;font:inherit;font-size:12px;padding:5px 9px;
+  border:1px solid var(--s-line2);border-radius:7px;background:var(--s-bg);color:var(--s-ink)}
+.cf-nota:focus{border-color:var(--s-ink);outline:none;background:#fff}
+.cf-nsalv{margin-left:8px;font-size:10.5px;color:var(--s-mut);opacity:0;transition:opacity .2s}
+.cf-nsalv.on{opacity:1;color:var(--emerald,#0f766e)}
 .ff-ril{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--s-card);
   border:1px solid var(--s-line2);border-radius:var(--s-r);padding:12px 16px;
   font-size:13.5px;color:var(--s-mut);margin-bottom:14px}
@@ -14078,6 +14089,28 @@ FF.renderConfronto = function(sel, W){
   if (!box._cfOn){
     box._cfOn = true;
     box._cfW = W || null;
+    /* la spunta: segna e ridisegna, così la riga della nota compare */
+    box.addEventListener("change", e => {
+      const ck = e.target.closest && e.target.closest("[data-cfok]");
+      if (!ck) return;
+      window.FFP.scartoSegna(ck.dataset.cfok, ck.checked);
+      FF.renderConfronto(sel, box._cfW);
+    });
+    /* la nota: si salva mentre si scrive, senza ridisegnare — se no il
+       campo perde il fuoco a ogni lettera. Un segno verde conferma. */
+    let tNota = null;
+    box.addEventListener("input", e => {
+      const nt = e.target.closest && e.target.closest("[data-cfnota]");
+      if (!nt) return;
+      const k = nt.dataset.cfnota, v = nt.value;
+      clearTimeout(tNota);
+      tNota = setTimeout(() => {
+        window.FFP.scartoNota(k, v);
+        const seg = box.querySelector(`[data-cfnsalv="${CSS.escape(k)}"]`);
+        if (seg){ seg.textContent = "salvata"; seg.classList.add("on");
+          setTimeout(() => { seg.textContent = ""; seg.classList.remove("on"); }, 1400); }
+      }, 450);
+    });
     box.addEventListener("click", e => {
       const chi = e.target.closest("[data-cfchi]");
       if (chi){
@@ -14086,6 +14119,7 @@ FF.renderConfronto = function(sel, W){
         FF.renderConfronto(sel, box._cfW);
         return;
       }
+      if (e.target.closest("[data-cfok]") || e.target.closest("[data-cfnota]")) return;
       const tr = e.target.closest("tr.cf-r"); if (!tr) return;
       cfAperta[sel] = cfAperta[sel] === tr.dataset.cf ? null : tr.dataset.cf;
       FF.renderConfronto(sel, box._cfW);
@@ -14188,11 +14222,18 @@ FF.renderConfronto = function(sel, W){
 
     ${C.scarti.length ? `
       <div class="ff-group-h" style="margin-top:18px">Le date che non tornano<span class="src">${
-        viste.length === C.scarti.length
-          ? C.scarti.length + " giorn" + (C.scarti.length === 1 ? "o" : "i")
-          : viste.length + " di " + C.scarti.length}</span></div>
+        (() => {
+          const P = window.FFP;
+          const fatti = C.scarti.filter(x => (P.scartoStato(x) || {}).ok).length;
+          const base = viste.length === C.scarti.length
+            ? C.scarti.length + " giorn" + (C.scarti.length === 1 ? "o" : "i")
+            : viste.length + " di " + C.scarti.length;
+          return fatti ? base + " · " + fatti + " accertat" + (fatti === 1 ? "o" : "i") : base;
+        })()}</span></div>
       <p class="ff-group-d">In ordine di data, con il giorno della settimana: sono queste da
-        controllare sul foglio presenze o sul gestionale.${chiFiltra.length > 1
+        controllare sul foglio presenze o sul gestionale. Quando hai capito il perché di una,
+        <b>spuntala</b>: si apre una riga dove scrivere la spiegazione, e resta lì anche
+        ricaricando i file.${chiFiltra.length > 1
           ? " Le pastiglie qui sotto tengono un dipendente alla volta." : ""}</p>
       ${chiFiltra.length > 1 ? `<div class="sp-fls">
         <button class="sp-fl${cfChi[sel] ? "" : " on"}" data-cfchi="" type="button">Tutti<span class="n">${
@@ -14201,13 +14242,26 @@ FF.renderConfronto = function(sel, W){
           data-cfchi="${r.id}" type="button">${r.nome}<span class="n">${r.scarti}</span></button>`).join("")}
       </div>` : ""}
       <div class="ff-shared-t tall"><table class="cf-d">
-        <thead><tr><th>Data</th><th>Dipendente</th><th>Che cosa non torna</th><th class="n"></th></tr></thead>
-        <tbody>${viste.map(x => `<tr class="cf-s ${cfEtichetta(x).cl}">
-          <td class="cf-dt">${cfData(x.iso)}</td>
-          <td>${x.nome}${x.az && FF.azienda() === "" ? `<span class="mu"> · ${
-            x.az === "A" ? "Sanitech" : "NSA"}</span>` : ""}</td>
-          <td><span class="cf-b">${cfEtichetta(x).lb}</span> ${x.che}</td>
-          <td class="n mu">${x.piu}</td></tr>`).join("")}</tbody>
+        <thead><tr><th class="c" title="Spunta quando hai capito il perché">Fatto</th>
+          <th>Data</th><th>Dipendente</th><th>Che cosa non torna</th><th class="n"></th></tr></thead>
+        <tbody>${viste.map(x => {
+          const P = window.FFP, k = P.scartoKey(x), st = P.scartoStato(x) || {};
+          const riga = `<tr class="cf-s ${cfEtichetta(x).cl}${st.ok ? " cf-ok" : ""}">
+            <td class="c"><input type="checkbox" class="cf-ck" data-cfok="${esc(k)}"${
+              st.ok ? " checked" : ""}></td>
+            <td class="cf-dt">${cfData(x.iso)}</td>
+            <td>${x.nome}${x.az && FF.azienda() === "" ? `<span class="mu"> · ${
+              x.az === "A" ? "Sanitech" : "NSA"}</span>` : ""}</td>
+            <td><span class="cf-b">${cfEtichetta(x).lb}</span> ${x.che}</td>
+            <td class="n mu">${x.piu}</td></tr>`;
+          /* la nota si apre solo dopo la spunta: prima non c'è niente da scrivere */
+          if (!st.ok) return riga;
+          return riga + `<tr class="cf-nt"><td></td><td colspan="4">
+            <input type="text" class="cf-nota" data-cfnota="${esc(k)}"
+              value="${esc(st.nota || "")}" maxlength="400"
+              placeholder="Perché non tornava: lavoro non registrato, casella dimenticata, permesso messo dopo…">
+            <span class="cf-nsalv" data-cfnsalv="${esc(k)}"></span></td></tr>`;
+        }).join("")}</tbody>
       </table></div>` : ""}
 
     ${C.righe.filter(r => r.nessunaPresenza && r.interventi).length ? `
@@ -16986,6 +17040,38 @@ function scadenze(soloAz){
   return out.sort((a, b) => (a.scad < b.scad ? -1 : a.scad > b.scad ? 1 : 0)
     || (b.imp - a.imp));
 }
+/* ── le date che non tornano: quelle gia' controllate ───────────────
+   Il confronto fra foglio presenze e gestionale tira fuori un elenco di
+   giorni che non tornano. Quasi sempre una spiegazione c'e' — lavoro non
+   registrato, una casella dimenticata, un permesso messo dopo — ma
+   trovarla richiede di risalire caso per caso, e senza un posto dove
+   segnarlo si ricomincia da capo ogni volta.
+
+   Qui si tiene, per ogni giorno, se e' stato accertato e perche'. La
+   chiave e' azienda + dipendente + giorno + tipo di scarto: sopravvive
+   al ricaricamento del foglio e degli interventi, che e' il punto. */
+function scartiStore(){
+  const d = DASH.scartiVisti || (DASH.scartiVisti = {});
+  return d;
+}
+function scartoKey(x){
+  return [x.az || "", x.id || "", x.iso || "", x.tipo || ""].join("|");
+}
+function scartoStato(x){ return scartiStore()[scartoKey(x)] || null; }
+function scartoSegna(key, ok){
+  const S = scartiStore(), e = S[key] || (S[key] = {});
+  e.ok = !!ok; e.at = Date.now();
+  /* togliendo la spunta la nota non si butta: se si rimette, torna */
+  saveDash();
+}
+function scartoNota(key, testo){
+  const S = scartiStore(), e = S[key] || (S[key] = {});
+  e.nota = String(testo == null ? "" : testo).slice(0, 400);
+  e.at = Date.now();
+  if (!e.ok && !e.nota) delete S[key];
+  saveDash();
+}
+
 /* Perche' la tabella e' vuota. Una tabella senza righe non dice niente:
    puo' voler dire «non hai caricato niente», «i file ci sono ma l'app ne
    aveva tenuto solo i totali» oppure «e' tutto pagato», e sono tre
@@ -18738,6 +18824,8 @@ window.FFP = {
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   colIndex: colIndex, colData: colData, eNotaCredito: eNotaCredito, segnaNC: segnaNC,
   scadenze: scadenze, scadPerche: scadPerche, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
+  scartoKey: scartoKey, scartoStato: scartoStato, scartoSegna: scartoSegna,
+  scartoNota: scartoNota, scartiStore: scartiStore,
   scadTogli: scadTogli, scadRimetti: scadRimetti, scadStore: scadStore,
   scadenzaDi: scadenzaDi, GG_SCADENZA: GG_SCADENZA,
   company: function(){ return DASH.company; },
