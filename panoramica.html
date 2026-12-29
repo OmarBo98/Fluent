@@ -8481,6 +8481,9 @@ function applicaConsumi(){
   I.state.consumi = (I.state.consumi || []).filter(c => c.file !== R.nome).concat(out);
   I.persist();
   renderConsumi();
+  /* il «materiale consumato» di ogni dipendente, anche caricando da
+     Aggiornamento: renderConsumi esce se la sua sezione non c'e' */
+  FF.dopoIlCarico && FF.dopoIlCarico("consumi");
   toastFF(out.length + (out.length === 1 ? " riga di consumo letta" : " righe di consumo lette") + " da " + R.nome);
 }
 
@@ -18754,9 +18757,9 @@ async function handleDoc(kind,file){
       setOverride('manodopera',tot);
       if(collab>0) setOverride('collab',Math.round(collab*100)/100);
       else dropOverride('collab');
-      /* i fogli dei collaboratori non stanno in questo totale: la loro
-         voce di costo si riempie subito, se no il mese resta senza */
-      try { FF.collabDopoCarico && FF.collabDopoCarico(); } catch(e){}
+      /* busta paga, TFR, INPS e INAIL di ogni dipendente, e la voce dei
+         collaboratori: si riempiono subito, senza aprire nessuna pagina */
+      try { FF.dopoIlCarico && FF.dopoIlCarico("buste"); } catch(e){}
     }
     else{ const copia=()=>pdfBytes.slice().buffer;
       if(kind==='prosp'){ const txt=await pdfText(copia());const r=parseProspetto(txt);mo.payroll.prospetto=r;mo.payroll.prospName=file.name;mo.payroll.prospAt=Date.now();
@@ -18860,19 +18863,40 @@ FF.avvisaMeseF24 = function(nome, dest, restando){
     try { FF.mostraAvvisoF24(); } catch(e){ console.warn("avviso f24:", e); }
   }, ms));
 };
-/* Un foglio di collaboratore (compenso invece di retribuzione, niente
-   TFR, contributi intestati al percipiente) non e' manodopera: ha una
-   voce di costo sua. Prima quella voce nasceva a zero e si riempiva solo
-   aprendo «Buste paga e dipendenti», quindi nei costi del mese il
-   compenso non c'era e sembrava che l'app non avesse letto la pagina.
-   Adesso si riempie appena il PDF e' letto. Un valore scritto a mano
-   resta com'e': sincronizzaCollaboratori non forza mai. */
-FF.collabDopoCarico = function(){
+/* Dopo un caricamento, le caselle del «Dettaglio voci di costo» si
+   riempiono da sole.
+
+   Le funzioni che le riempiono c'erano gia' tutte, ma giravano solo
+   dentro il render della loro sezione — e un render esce subito se il
+   suo contenitore non e' nella pagina. Chi carica dai riquadri di
+   Aggiornamento non passa da nessuna di quelle sezioni: il file veniva
+   letto, i dati salvati, e le caselle restavano vuote finche' non si
+   apriva la pagina giusta. Sembrava che l'app non avesse letto niente.
+
+   Ognuna di queste ha la sua guardia dentro (mese diverso, dati
+   mancanti) e nessuna forza mai: un importo corretto a mano resta.
+   Tre giri, perche' lo store e le altre viste si assestano dopo. */
+FF.dopoIlCarico = function(che){
+  const giri = {
+    buste: () => {
+      FF.sincronizzaTassoInail    && FF.sincronizzaTassoInail();      // prima il tasso: i premi dipendono da lui
+      FF.sincronizzaBuste         && FF.sincronizzaBuste(false);      // busta paga, TFR, INPS e INAIL di ogni dipendente
+      FF.sincronizzaInps          && FF.sincronizzaInps(false);
+      FF.sincronizzaContributi    && FF.sincronizzaContributi(false);
+      FF.sincronizzaBusteUfficio  && FF.sincronizzaBusteUfficio(false);
+      FF.sincronizzaCollaboratori && FF.sincronizzaCollaboratori(false);
+    },
+    consumi: () => {
+      FF.sincronizzaConsumi && FF.sincronizzaConsumi(false);          // materiale consumato di ogni dipendente
+    }
+  };
+  const g = giri[che]; if (!g) return;
   [0, 300, 900].forEach(ms => setTimeout(() => {
-    try { FF.sincronizzaCollaboratori && FF.sincronizzaCollaboratori(false); }
-    catch(e){ console.warn("collaboratori:", e); }
+    try { g(); } catch(e){ console.warn("dopo il carico (" + che + "):", e); }
   }, ms));
 };
+/* il nome di prima, per chi lo chiamava */
+FF.collabDopoCarico = function(){ FF.dopoIlCarico("buste"); };
 FF.avvisaNienteMese = function(kind, nome){
   const eti = {buste:"le buste paga", prosp:"il prospetto contabile", f24:"l'F24"}[kind] || "il documento";
   f24Avviso = { niente:true, eti, nome:nome||"" };
