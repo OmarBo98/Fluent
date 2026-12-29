@@ -20126,6 +20126,24 @@ function resolved(cli,m){          // cli = cliente del gestionale
 }
 
 /* ── migrazione dal vecchio modello mensile ── */
+/* Omar, 29 dicembre 2026: «Andrea B» non lavora piu' qui da aprile 2026.
+   Va tolto anche da Produzione pro capite, e i costi accessori di NSA
+   vanno ridivisi fra chi resta — cosa che accForSig fa da se', perche'
+   divide per quanti sono. Le sue righe di intervento restano dove sono:
+   il lavoro di allora e' stato fatto, e i ricavi dei mesi passati non si
+   toccano. */
+function viaAndrea(){
+  if(state.settings.viaAndrea2612) return;
+  state.settings.viaAndrea2612 = 1;
+  const eLui = n => {
+    const t = String(n == null ? "" : n).toLowerCase().replace(/[.\s]+/g, " ").trim();
+    return t === "andrea b" || t === "andrea belluardo" || t === "belluardo andrea";
+  };
+  const tutti = [...new Set(getRows().map(r=>r.sig))].concat(dipManoSigs());
+  [...new Set(tutti)].forEach(sg => {
+    if (eLui(dispName(sg)) || eLui((state.settings.nameBySig||{})[sg]) || eLui(sg)) mettiFuori(sg);
+  });
+}
 function migrateListino(){
   if(!state.listino && state.rosters && Object.keys(state.rosters).length){
     const map=new Map(); let nm="";
@@ -21076,11 +21094,30 @@ const VOCI_ACCESSORIE=["costi accessori variabili del mese","costi accessori fis
    stesso e le due cose si saldano da sole. */
 function dipMano(){ return state.settings.dipMano || (state.settings.dipMano=[]); }
 function dipManoSigs(){ return dipMano().map(d=>d.sig); }
-/* tutti quelli da mostrare: visti negli interventi piu' quelli aggiunti */
+/* Chi non lavora piu' qui. togliDip() toglie solo chi era stato aggiunto
+   a mano; uno che compare nei file degli interventi tornava comunque, e
+   continuava a prendersi la sua quota di costi accessori. Questo elenco
+   lo tiene fuori per sempre, senza cancellare le righe di lavoro che ha
+   fatto: i ricavi dei mesi passati restano quelli. */
+function fuoriDip(){ return state.settings.fuoriDip || (state.settings.fuoriDip=[]); }
+function eFuori(sg){ return fuoriDip().indexOf(sg) >= 0; }
+/* tutti quelli da mostrare: visti negli interventi piu' quelli aggiunti,
+   meno quelli messi fuori */
 function sigsDip(){
   const v=[...new Set(getRows().map(r=>r.sig))];
   dipManoSigs().forEach(sg=>{ if(v.indexOf(sg)<0) v.push(sg); });
-  return v;
+  return v.filter(sg=>!eFuori(sg));
+}
+function mettiFuori(sg){
+  if(!sg || eFuori(sg)) return false;
+  fuoriDip().push(sg);
+  state.settings.dipMano = dipMano().filter(d=>d.sig!==sg);
+  persist();
+  return true;
+}
+function rimetti(sg){
+  state.settings.fuoriDip = fuoriDip().filter(x=>x!==sg);
+  persist();
 }
 function aggiungiDip(nome,az){
   const n=String(nome||"").trim();
@@ -22033,6 +22070,7 @@ function toast(msg,err){
 (async function boot(){
   try{ applyState(await loadState()); }catch(e){ console.error(e); }
   migrateListino();
+  viaAndrea();
   if(allRows().length){ recomputeDefaults(); ensurePeriod(false); }
   renderAll();
   setSave(MODE==="memoria"?"warn":"ok");
@@ -22051,6 +22089,11 @@ window.FFI = {
   oraDi: oraDi, oraTxt: oraTxt, lavoriDi: lavoriDi,
   troppoInterno: troppoInterno, renderInterno: renderInterno,
   state: state, renderAll: renderAll, allRows: allRows, periodRows: periodRows,
+  /* chi non lavora piu' qui: fuori dagli elenchi e dalla divisione dei
+     costi accessori, senza perdere le righe di lavoro gia' fatte */
+  mettiFuoriDip: mettiFuori, rimettiDip: rimetti, fuoriDip: fuoriDip,
+  /* come si divide la spesa di struttura, e fra quanti */
+  accShare: accShare, accForSig: accForSig,
   compute: compute, computeRicavi: computeRicavi, anomalies: anomalies,
   estremiGiorni: estremiGiorni,
   mansioni: MANSIONI, etMansione: etMansione, mansioneDi: mansioneDi,
