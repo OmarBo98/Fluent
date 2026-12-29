@@ -2205,6 +2205,14 @@ button{font-family:inherit}
 .ff-empty b{font-family:var(--s-disp);color:var(--s-ink)}
 /* la barra «i file ce li ho già, li rileggo» */
 /* le date che non tornano: spunta e nota */
+/* il conto delle righe lette dopo un caricamento */
+.ff-rep-host{grid-column:1/-1}
+.ff-rep{display:flex;align-items:center;gap:12px;background:var(--s-card);
+  border:1px solid var(--s-line2);border-radius:var(--s-r);padding:10px 14px;
+  font-size:12.5px;color:var(--s-mut);margin-bottom:12px}
+.ff-rep span{flex:1}
+.ff-rep b{color:var(--s-ink)}
+.ff-rep .rep-ko{color:var(--red,#b4432f)}
 /* l'avviso dell'F24 finito in un altro mese */
 .f24-av-host{grid-column:1/-1}
 .f24-av{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
@@ -6249,6 +6257,9 @@ function disegna(area){
   const l = area.shellRender;
   (typeof l === "string" ? [l] : (l || [])).forEach(k => { if (RENDER[k]) RENDER[k](); });
   if (area.rilegge) try { barraRilettura(area); } catch(e){ console.warn("rilettura:", e); }
+  /* il conto dell'ultimo caricamento si ridisegna con l'area: applicare
+     un file fa un render, e senza questo il messaggio sparirebbe subito */
+  try { FF.mostraReport && FF.mostraReport(); } catch(e){ console.warn("report:", e); }
 }
 
 function go(id, push){
@@ -16886,6 +16897,19 @@ const eur0=n=>(n==null||isNaN(n))?'—':Math.round(n).toLocaleString('it-IT', {u
 const pct=n=>(n==null||isNaN(n))?'—':n.toLocaleString('it-IT',{useGrouping:"always", minimumFractionDigits:1,maximumFractionDigits:1})+' %';
 const numIt=(v,sep)=>window.numFlex(v,sep);
 const MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+/* Una data che non esiste non e' una data.
+
+   `Date.UTC(2026,10,31)` non si lamenta: novembre ha trenta giorni, e il
+   31 diventa il 1\u00b0 dicembre. Cosi' una fattura con la data battuta male
+   spariva dal suo mese e ricompariva in quello dopo, e a novembre ne
+   risultavano meno di quante erano — senza che niente lo segnalasse.
+   Adesso una data impossibile vale come data illeggibile: la riga viene
+   contata fra quelle scartate e il motivo si legge nel riquadro. */
+function dataVera(y, mo, d){
+  const t = new Date(Date.UTC(y, mo - 1, d));
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return null;
+  return t;
+}
 function toDate(v){
   if(typeof v==='number'&&v>20000&&v<80000) return new Date(Date.UTC(1899,11,30)+Math.round(v)*86400000);
   if(v instanceof Date) return v;
@@ -16893,14 +16917,14 @@ function toDate(v){
     const s=v.trim();
     // ISO: aaaa-mm-gg (eventuale orario dopo)
     let m=s.match(/^(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
-    if(m) return new Date(Date.UTC(+m[1],+m[2]-1,+m[3]));
+    if(m) return dataVera(+m[1],+m[2],+m[3]);
     // gg/mm/aaaa (eventuale orario dopo)
     m=s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
     if(m){let d=+m[1],mo=+m[2],y=+m[3];if(y<100)y+=2000;
       // se il primo numero non può essere un giorno ma il secondo sì, è mm/gg (formato USA)
       if(d>12&&mo<=12){/* gg/mm ok */}
       else if(d<=12&&mo>12){const t=d;d=mo;mo=t;}
-      return new Date(Date.UTC(y,mo-1,d));}
+      return dataVera(y,mo,d);}
   }
   return null;
 }
@@ -17592,10 +17616,31 @@ function colonneTipo(rows,esclusi){
        due fatture identiche lo stesso giorno restano due.
    Ricaricare **lo stesso file** sostituisce le sue righe, cosi' un file
    corretto e ricaricato non lascia in giro la versione vecchia.          */
-function chiaveDoc(d){
-  return d.num ? ("n:" + d.num + "|" + d.g) : ("x:" + d.g + "|" + d.nome + "|" + d.ivato);
+/* Due righe sono la stessa fattura?
+
+   Qui c'era un errore che faceva sparire delle fatture ricevute. La
+   chiave era numero + giorno, e per le fatture EMESSE va bene: il numero
+   e' nostro e progressivo, due fatture non possono averlo uguale.
+
+   Ma il numero di una fattura RICEVUTA e' del fornitore. Due fornitori
+   diversi che fatturano lo stesso giorno hanno benissimo tutti e due la
+   numero 1, o la 12, o la 100 — e' normale. Con la chiave vecchia la
+   seconda, se arrivava in un caricamento successivo, veniva presa per
+   una ripetizione della prima e buttata via in silenzio.
+
+   Il nome ci va sempre, quindi: per le emesse non cambia niente (stesso
+   numero e' lo stesso cliente), per le ricevute le distingue. Si guarda
+   in maiuscolo e senza spazi doppi, se no «COVIN SRL» e «Covin  srl»
+   sarebbero due fornitori. */
+function nomeDoc(d){
+  return String(d && d.nome || "").toUpperCase().replace(/\s+/g, " ").trim();
 }
-function fondiDocs(vecchi, nuovi, file){
+function chiaveDoc(d){
+  const chi = nomeDoc(d);
+  return d.num ? ("n:" + chi + "|" + d.num + "|" + d.g)
+               : ("x:" + d.g + "|" + chi + "|" + d.ivato);
+}
+function fondiDocs(vecchi, nuovi, file, conto){
   /* fuori le righe dello stesso file: lo stiamo rileggendo */
   const tenuti = (vecchi || []).filter(d => d.f !== file);
   const conta = {};
@@ -17604,8 +17649,12 @@ function fondiDocs(vecchi, nuovi, file){
   nuovi.forEach(d => {
     const k = chiaveDoc(d);
     visti[k] = (visti[k] || 0) + 1;
-    if (visti[k] <= (conta[k] || 0)) return;        /* c'era gia' */
+    if (visti[k] <= (conta[k] || 0)){                /* c'era gia' */
+      if (conto) conto.gia++;
+      return;
+    }
     tenuti.push(d);
+    if (conto) conto.nuove++;
   });
   return tenuti.sort((x, y) => (x.g || 0) - (y.g || 0));
 }
@@ -17718,11 +17767,17 @@ function ingestEmesse(rows, nomeFile){
       tipo:tipo, tp:tp, tt:titoli
     });
   }
+  const conto={nuove:0,gia:0};
   Object.keys(perMese).forEach(key=>{
     const mo=ensureMonth(key);
-    mo.emesseDocs=fondiDocs(mo.emesseDocs, perMese[key], file);
+    mo.emesseDocs=fondiDocs(mo.emesseDocs, perMese[key], file, conto);
     rifaiEmesse(mo);
   });
+  const inArchivio=Object.keys(perMese)
+    .reduce((a,k)=>a+((co().months[k]||{}).emesseDocs||[]).length,0);
+  window.__lastEmesseReport={letti:(perMese&&Object.keys(perMese).reduce((a,k)=>a+perMese[k].length,0))||0,
+    skip:{noData:0,noForn:0,dataEx:[],fornEx:[]},conto,inArchivio,mesi:Object.keys(perMese).sort()};
+  if(window.FF&&FF.reportCaricamento) FF.reportCaricamento('emesse',window.__lastEmesseReport);
   return Object.keys(perMese);
 }
 /* ── la scadenza di una fattura d'acquisto ─────────────────────────────
@@ -17785,12 +17840,18 @@ function ingestRicevute(rows, nomeFile){
       scad:sc.iso, scadAuto:sc.auto, pag:cpag>=0?r2b(numIt(r[cpag])):0 });
     letti++;
   }
+  const conto={nuove:0,gia:0};
   Object.keys(byMonth).forEach(key=>{
     const mo=ensureMonth(key);
-    mo.ricevuteDocs=fondiDocs(mo.ricevuteDocs, byMonth[key], file);
+    mo.ricevuteDocs=fondiDocs(mo.ricevuteDocs, byMonth[key], file, conto);
     rifaiRicevute(mo);
   });
-  window.__lastRicevuteReport={letti,skip,mesi:Object.keys(byMonth).sort()};
+  /* quante ce ne sono adesso nei mesi che il file tocca: e' il numero da
+     confrontare col gestionale quando «ne legge meno di quante sono» */
+  const inArchivio=Object.keys(byMonth)
+    .reduce((a,k)=>a+((co().months[k]||{}).ricevuteDocs||[]).length,0);
+  window.__lastRicevuteReport={letti,skip,conto,inArchivio,mesi:Object.keys(byMonth).sort()};
+  if(window.FF&&FF.reportCaricamento) FF.reportCaricamento('ricevute',window.__lastRicevuteReport);
   return Object.keys(byMonth);
 }
 
@@ -18652,6 +18713,58 @@ async function handleDoc(kind,file){
     return {ok:false,err:(err&&err.message)||String(err)};}
   finally{ box.classList.remove('busy'); }
 }
+/* ── Quante righe ha letto, e che fine hanno fatto ─────────────────
+   Il conto c'era gia' ma finiva in `#docHint`, che esiste solo nel
+   vecchio riquadro di Produzione: caricando dai riquadri della shell non
+   si vedeva niente. E diceva solo quante righe erano state lette, non
+   quante erano finite in archivio — che e' la domanda vera quando «ne
+   legge meno di quante sono». */
+let repCar = null;
+FF.reportCaricamento = function(che, R){
+  repCar = { che, R, at:Date.now() };
+  try { renderDocs(); } catch(e){}
+  /* applicare un file fa partire altri ridisegni dopo questo — l'anteprima
+     che si chiude, il mese che cambia — e ognuno rifa' l'area da capo.
+     Il messaggio si rimette qualche volta: scriverlo e' idempotente. */
+  [0, 300, 900].forEach(ms => setTimeout(() => {
+    try { FF.mostraReport(); } catch(e){ console.warn("report:", e); }
+  }, ms));
+};
+FF.mostraReport = function(){
+  const box = document.querySelector('.ff-nm-box[data-nm="nm-ricevute"]')
+           || document.querySelector('.ff-nm-box[data-nm="nm-emesse"]');
+  const host = box && box.parentNode; if(!host) return;
+  let d = host.querySelector('.ff-rep-host');
+  if(!repCar){ if(d) d.remove(); return; }
+  if(!d){ d=document.createElement('div'); d.className='ff-rep-host';
+          host.insertBefore(d, host.firstChild); }
+  const R = repCar.R, eti = repCar.che === 'ricevute' ? 'Fatture ricevute' : 'Fatture emesse';
+  const pezzi = [];
+  if(R.conto && R.conto.nuove) pezzi.push(`<b>${R.conto.nuove}</b> aggiunte`);
+  if(R.conto && R.conto.gia) pezzi.push(`${R.conto.gia} gi\u00e0 presenti`);
+  if(R.skip && R.skip.noData) pezzi.push(`<span class="rep-ko">${R.skip.noData} con data illeggibile${
+    R.skip.dataEx && R.skip.dataEx.length
+      ? " (" + R.skip.dataEx.map(x => String(x).replace(/[<>&]/g, "")).join(", ") + ")" : ""}</span>`);
+  if(R.skip && R.skip.noForn) pezzi.push(`<span class="rep-ko">${R.skip.noForn} senza ${
+    repCar.che === 'ricevute' ? "fornitore" : "cliente"}</span>`);
+  const M12 = ["gennaio","febbraio","marzo","aprile","maggio","giugno",
+               "luglio","agosto","settembre","ottobre","novembre","dicembre"];
+  const mesi = (R.mesi||[]).map(k => M12[+k.slice(5,7)-1] + " " + k.slice(0,4));
+  d.innerHTML = `<div class="ff-rep"><span><b>${eti}</b>: ${R.letti} righe lette${
+    pezzi.length ? " \u00b7 " + pezzi.join(" \u00b7 ") : ""}${
+    mesi.length ? " \u00b7 " + mesi.join(", ") : ""}. In archivio adesso:
+    <b>${R.inArchivio}</b> fatture${mesi.length === 1 ? " in " + mesi[0] : ""}.</span>
+    <button type="button" class="f24-av-x" data-repchiudi="1" title="Chiudi">\u00d7</button></div>`;
+};
+if(!window.__repWired){
+  window.__repWired = 1;
+  document.addEventListener("click", e => {
+    const x = e.target.closest && e.target.closest("[data-repchiudi]");
+    if(!x) return;
+    repCar = null; try { FF.mostraReport(); } catch(err){}
+  });
+}
+
 /* ── «questo F24 l'ho messo in un altro mese» ───────────────────────
    Veniva gia' chiamata, ma non esisteva: il mese cambiava in silenzio e
    non si capiva perche' i documenti di prima fossero spariti. L'avviso
@@ -18911,6 +19024,7 @@ window.FFP = {
   rileggiFile: rileggiFile, mesiSenzaDettaglio: mesiSenzaDettaglio,
   co: co, monthKeys: monthKeys, companyLabel: companyLabel,
   colIndex: colIndex, colData: colData, eNotaCredito: eNotaCredito, segnaNC: segnaNC,
+  chiaveDoc: chiaveDoc, fondiDocs: fondiDocs,
   scadenze: scadenze, scadPerche: scadPerche, scadSegna: scadSegna, scadAggiungi: scadAggiungi,
   scartoKey: scartoKey, scartoStato: scartoStato, scartoSegna: scartoSegna,
   scartoNota: scartoNota, scartiStore: scartiStore,
