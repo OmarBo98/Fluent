@@ -8503,11 +8503,60 @@ function parseDataIt(v){
 }
 
 /* prezzo di acquisto dal listino materiale da consumo */
+/* ── i prezzi d'acquisto, anche quelli del magazzino ──────────────────
+   Il listino materiale di quest'app nasce vuoto, e senza prezzo ogni
+   consumo vale zero: le caselle «materiale consumato» restavano a zero
+   anche con tutte le righe lette, e sembrava che il file non servisse a
+   niente.
+
+   Ma i prezzi ci sono gia': FluentMagazzino tiene un listino con il
+   prezzo pagato, preso dagli ordini dei fornitori. Le due app stanno
+   sullo stesso dominio, quindi lo stesso localStorage: lo si legge e
+   basta, senza copiare niente. Il listino di qui resta comunque il
+   primo: un prezzo scritto a mano vince su quello del magazzino. */
+const K_MAG = "fluentmagazzino_v1";
+let magCache = null, magQuando = 0;
+function listinoMagazzino(){
+  const ora = Date.now();
+  if (magCache && ora - magQuando < 4000) return magCache;
+  const out = {};
+  try {
+    const raw = localStorage.getItem(K_MAG);
+    if (raw){
+      const S = JSON.parse(raw) || {};
+      const nk = t => String(t == null ? "" : t).toLowerCase().replace(/\s+/g, " ").trim();
+      /* per id articolo, cosi' una riga di listino collegata ritrova il nome */
+      const nomeArt = {};
+      (S.art || []).forEach(a => { if (a && a.id) nomeArt[a.id] = a.voce; });
+      (S.listino || []).forEach(l => {
+        const pr = Number(l && l.acq);
+        if (!(pr > 0)) return;
+        [l.voce, l.art && nomeArt[l.art]].forEach(n => { const k = nk(n); if (k) out[k] = pr; });
+      });
+    }
+  } catch(e){ /* magazzino non aperto da questo browser, o store illeggibile */ }
+  magCache = out; magQuando = ora;
+  return out;
+}
+FF.prezziDalMagazzino = listinoMagazzino;
+
 function prezzoMateriale(nome){
   const I = window.FFI, k = I.normc(nome);
   const m = (I.state.materiali || []).find(x => I.normc(x.nome) === k);
+  if (m && Number(m.acq) > 0) return Number(m.acq);
+  const mag = listinoMagazzino()[String(nome || "").toLowerCase().replace(/\s+/g, " ").trim()];
+  if (mag > 0) return mag;
   return m ? (Number(m.acq) || 0) : null;
 }
+/* quali prezzi arrivano dal magazzino: serve a dirlo, invece di far
+   comparire numeri che non si sa da dove vengano */
+FF.prezzoDiProvenienza = function(nome){
+  const I = window.FFI; if (!I) return null;
+  const m = (I.state.materiali || []).find(x => I.normc(x.nome) === I.normc(nome));
+  if (m && Number(m.acq) > 0) return "listino";
+  const mag = listinoMagazzino()[String(nome || "").toLowerCase().replace(/\s+/g, " ").trim()];
+  return mag > 0 ? "magazzino" : null;
+};
 
 /* Quantità corrette a mano. Stanno in settings (già persistito ovunque) e
    sono legate a periodo + dipendente + prodotto, così una correzione di
@@ -8544,7 +8593,8 @@ FF.consumiDelPeriodo = function(){
   let senzaDip = 0;
   righe.forEach(c => {
     const p = prezzoMateriale(c.prodotto);
-    if (p == null) senzaPrezzo.add(c.prodotto);
+    /* zero e' come niente: vale zero euro e nessuno capisce perche' */
+    if (p == null || !(p > 0)) senzaPrezzo.add(c.prodotto);
     const sig = c.sig || sigPerNome(c.nome);
     if (!sig){ senzaDip++; return; }
     const e = perSig[sig] || (perSig[sig] = { sig, voci:{}, tot:0, pezzi:0 });
@@ -8573,7 +8623,9 @@ FF.consumiDelPeriodo = function(){
     .map(e => Object.assign(e, { nome: I.dispName(e.sig), voci: Object.values(e.voci).sort((a, b) => b.valore - a.valore) }))
     .sort((a, b) => b.tot - a.tot);
 
-  return { righe, perDip, senzaPrezzo:[...senzaPrezzo], senzaDip, pk,
+  const daMag = new Set();
+  righe.forEach(c => { if (FF.prezzoDiProvenienza(c.prodotto) === "magazzino") daMag.add(c.prodotto); });
+  return { righe, perDip, senzaPrezzo:[...senzaPrezzo], daMagazzino:[...daMag], senzaDip, pk,
            conData, totale: perDip.reduce((s2, e) => s2 + e.tot, 0) };
 };
 
@@ -8650,7 +8702,8 @@ function renderConsumi(){
       acquisto del <b>listino materiale da consumo</b>. Il totale di ognuno finisce da solo nella sua
       voce <b>materiale consumato</b>, qui sopra. <b>Quantità e prezzi si correggono
       qui</b>: la quantità vale solo per questo mese, il prezzo va a listino e vale per tutti.${
-      d.senzaPrezzo.length ? ` <b>${d.senzaPrezzo.length}</b> prodotti non sono ancora a listino: finché non ci sono, valgono zero.` : ""}</p>
+      d.senzaPrezzo.length ? ` <b>${d.senzaPrezzo.length}</b> prodotti non hanno un prezzo né qui né in magazzino: finché non ce l'hanno, valgono zero.` : ""}${
+      (d.daMagazzino && d.daMagazzino.length) ? ` Di <b>${d.daMagazzino.length}</b> ${d.daMagazzino.length === 1 ? "prodotto il prezzo arriva" : "prodotti il prezzo arriva"} dal <b>listino del magazzino</b>: scriverlo qui lo sostituisce.` : ""}</p>
     ${drop}${mapping}
     <div class="ff-shared-t tall" style="margin-top:16px"><table class="cons-tab">
       <thead><tr><th>Dipendente e prodotti</th><th class="n">Quantità</th>
@@ -8692,7 +8745,11 @@ FF.consumiAlListino = function(){
   const I = window.FFI, d = FF.consumiDelPeriodo();
   if (!d || !d.senzaPrezzo.length) return;
   if (!Array.isArray(I.state.materiali)) I.state.materiali = [];
-  d.senzaPrezzo.forEach(nome => I.state.materiali.push({ nome, um:"", acq:0, ven:0 }));
+  /* qualcuno puo' esserci gia', a prezzo zero: quello si lascia dov'e' */
+  d.senzaPrezzo.forEach(nome => {
+    if (I.state.materiali.some(x => I.normc(x.nome) === I.normc(nome))) return;
+    I.state.materiali.push({ nome, um:"", acq:0, ven:0 });
+  });
   I.state.materiali.sort((a, b) => a.nome.localeCompare(b.nome, "it"));
   I.persist();
   renderConsumi();
