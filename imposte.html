@@ -4798,7 +4798,11 @@ function uscite(az){
     });
     Object.keys(qui).forEach(k => { if (!tanti[k] || qui[k].length > tanti[k].length) tanti[k] = qui[k]; });
   });
-  return [].concat(...Object.values(tanti)).map((m, i) => ({ i, data:m.data, desc:m.desc, imp:r2(-m.importo) }))
+  /* «circa»: importi di una lettura vecchia, buoni alle decine di euro; se lo
+     stesso movimento c'è anche letto per intero, vale quello */
+  const tutti = [].concat(...Object.values(tanti));
+  return tutti.filter(m => !m.circa || !tutti.some(x => !x.circa && x.data === m.data && Math.abs(x.importo - m.importo) <= 5.005))
+    .map((m, i) => ({ i, data:m.data, desc:m.desc, imp:r2(-m.importo), circa:m.circa }))
     .sort((a, b) => a.data.localeCompare(b.data));
 }
 const piuGiorni = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
@@ -4859,8 +4863,8 @@ function righeScad(az){
   const abbina = (prima, dopo) => ordinate.forEach(r => {
     if (r.pag || !(r.importo > 0)) return;
     const c = libero(r, prima, dopo);
-    let presi = c.filter(m => Math.abs(m.imp - r.importo) < 0.005)
-      .sort((a, b) => Math.abs(giorni(r.scad, a.data)) - Math.abs(giorni(r.scad, b.data))).slice(0, 1);
+    let presi = c.filter(m => Math.abs(m.imp - r.importo) < (m.circa ? 5.005 : 0.005))
+      .sort((a, b) => (!!a.circa - !!b.circa) || Math.abs(giorni(r.scad, a.data)) - Math.abs(giorni(r.scad, b.data))).slice(0, 1);
     if (!presi.length)                                     /* la banca a volte spezza in due addebiti */
       for (let i = 0; i < c.length && !presi.length; i++)
         for (let j = i + 1; j < c.length; j++)
@@ -4908,7 +4912,7 @@ function rigaScad(r, conAz){
     <td>${esc(r.imposta)}<span class="sub">${conAz ? AZ[r.az] + " · " : ""}${esc(r.fonte)}</span></td>
     <td class="n">${r.importo == null ? '<span class="zero">?</span>' : eur(r.importo)}</td>
     <td class="pag-${e.c}">${e.t}${extra}</td>
-    <td>${r.pag ? giorno(r.pag[0].data) + `<span class="sub">${r.pag.length > 1 ? "2 addebiti · " : ""}${esc(r.pag[0].desc.slice(0, 60))}</span>` : ""}</td>
+    <td>${r.pag ? giorno(r.pag[0].data) + `<span class="sub">${r.pag.length > 1 ? "2 addebiti · " : ""}${r.pag[0].circa ? "importo da ricontrollare: ricarica l'estratto · " : ""}${esc(r.pag[0].desc.slice(0, 60))}</span>` : ""}</td>
     <td>${comandi}</td></tr>`;
 }
 const tabScad = (righe, conAz) => `<div class="im-t"><table>
@@ -4967,7 +4971,7 @@ function vistaScad(){
 
 function togliVecchi(b){
   Object.keys(S.banca).forEach(k => { const x = S.banca[k];
-    if (!x.v && x.nome === b.nome && x.az === b.az) delete S.banca[k]; });
+    if ((!x.v || x.imp2) && x.nome === b.nome) delete S.banca[k]; });
 }
 async function caricaEstratti(files, az){
   let n = 0; const no = [];
