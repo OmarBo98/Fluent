@@ -2760,6 +2760,10 @@ body{margin:0;background:var(--s-paper);color:var(--s-ink);
 .im-vista{margin-top:14px;display:flex;flex-direction:column;gap:16px}
 
 /* tabelle */
+.scad-box{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin:0 0 14px}
+.scad-box .im-drop{display:block;padding:16px}
+.scad-nuova{display:flex;flex-wrap:wrap;gap:8px}
+.scad-nuova input,.scad-nuova select{padding:6px 8px;border:1px solid var(--s-line2);border-radius:var(--s-r-sm);font:inherit;font-size:12.5px}
 .im-t{overflow-x:auto;border:1px solid var(--s-line);border-radius:var(--s-r-sm);
   background:var(--s-card)}
 .im-t table{width:100%;border-collapse:collapse;font-size:12.5px}
@@ -2768,6 +2772,7 @@ body{margin:0;background:var(--s-paper);color:var(--s-ink);
 .im-t thead th{background:var(--s-card2);font-size:11px;text-transform:uppercase;
   letter-spacing:.4px;color:var(--s-mut);font-weight:600;position:sticky;top:0}
 .im-t tbody tr:hover{background:var(--s-card2)}
+.im-t td.im-iva,.im-t th.im-iva{border-left:2px solid var(--s-line2)}
 .im-t td.n,.im-t th.n{text-align:right;font-family:var(--s-mono);font-variant-numeric:tabular-nums}
 .im-t tfoot td{font-weight:700;background:var(--s-card3);border-bottom:0}
 .im-t .mu{color:var(--s-mut2)}
@@ -2904,7 +2909,7 @@ body{margin:0;background:var(--s-paper);color:var(--s-ink);
    fa saltare l'intero blocco — questa versione ci sarebbe cascata dentro
    subito, se l'avessi scritta qui fuori. Fuori esce solo window.FFL. */
 (function(){
-const VERSIONE = '2026-12-30';
+const VERSIONE = '2026-12-30b';
 
 if(window.pdfjsLib){try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}catch(_){}}
 const euIt=s=>{if(s==null)return 0;const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(v)?0:v;};
@@ -3380,7 +3385,13 @@ function leggiFoglio(ws){
 }
 
 function leggi(buf){
-  const wb = XLSX.read(buf, { type:"array", cellDates:true });
+  /* Molte banche chiamano .xls un file di testo. Lasciato a se stesso il
+     lettore ne interpreta le date all'americana: 01/06 diventa 6 gennaio.
+     Nei file di testo le celle restano testo, e la data la legge data(). */
+  const u = new Uint8Array(buf.slice(0, 2));
+  const excel = (u[0] === 0x50 && u[1] === 0x4B) || (u[0] === 0xD0 && u[1] === 0xCF);
+  const wb = XLSX.read(buf, excel ? { type:"array", cellDates:true }
+                                  : { type:"array", raw:true });
   let meglio = null;
   wb.SheetNames.forEach(sn => {
     const r = leggiFoglio(wb.Sheets[sn]);
@@ -3672,7 +3683,7 @@ const LS = "FF_IMPOSTE";
    cf: codice fiscale → azienda, imparato al primo documento.
    nomi: i codici tributo battezzati a mano, come in FluentFinance.      */
 function vuoto(){ return { v:1, sw:"", vista:"anni", anno:0, cf:{}, nomi:{}, docs:{},
-                           banca:{}, note:null }; }
+                           banca:{}, note:null, scadenze:[] }; }
 let S = vuoto();
 
 function carica(){
@@ -3764,6 +3775,7 @@ function perFamiglia(lista){
   lista.forEach(d => (d.items || []).forEach(it => { o[catDi(it)] += val(it); }));
   L.ORD.forEach(c => o[c] = r2(o[c]));
   o.tot = r2(L.ORD.reduce((s, c) => s + o[c], 0));
+  o.netto = r2(o.tot - (o.IVA || 0));      /* «in tutto» a schermo: l'IVA sta a parte */
   return o;
 }
 
@@ -3822,7 +3834,7 @@ async function leggiEstratto(file, scelta){
   const testa = (r.testa || "") + " " + file.name;
   const az = L.aziendaDaTesto(testa) || scelta;
   return { banca:{ az, nome:file.name, letto:Date.now(), foglio:r.foglio,
-                   da:r.da, a:r.a, mov:r.mov, n:r.mov.length } };
+                   da:r.da, a:r.a, mov:r.mov, n:r.mov.length, v:2 } };
 }
 
 /* ── gli appunti scritti a mano ──────────────────────────────────────────
@@ -3962,6 +3974,7 @@ async function applicaFiles(lista, scelta){
     if (r.banca){
       const b = r.banca;
       const k = ["banca", b.az, b.da, b.a, b.n].join("|");
+      togliVecchi(b);
       const c_era = !!S.banca[k];
       S.banca[k] = Object.assign({ k }, b);
       esiti.push({ nome:file.name, tipo:"banca", az:b.az, ym:b.da, tot:null,
@@ -4264,6 +4277,7 @@ if (window.FluentNuvola) FluentNuvola.init({
 });
 
 const VISTE = [
+  { k:"scad",     lb:"Scadenziario" },
   { k:"anni",     lb:"Tutti gli anni" },
   { k:"anno",     lb:"Un anno" },
   { k:"codici",   lb:"Codici tributo" },
@@ -4279,11 +4293,12 @@ function vuotoHTML(){
     si vede già il mese, da un anno di deleghe si vede dove vanno i soldi.</div>`;
 }
 
+const SENZA_IVA = () => L.ORD.filter(c => c !== "IVA");
 function testaFam(){
-  return L.ORD.map(c => `<th class="n" title="${esc(L.CAT[c].d)}">${esc(L.CAT[c].lb.split(" ")[0])}</th>`).join("");
+  return SENZA_IVA().map(c => `<th class="n" title="${esc(L.CAT[c].d)}">${esc(L.CAT[c].lb.split(" ")[0])}</th>`).join("");
 }
 function righeFam(o){
-  return L.ORD.map(c => `<td class="n">${cell(o[c])}</td>`).join("");
+  return SENZA_IVA().map(c => `<td class="n">${cell(o[c])}</td>`).join("");
 }
 
 /* ── tutti gli anni ──────────────────────────────────────────────────
@@ -4300,24 +4315,25 @@ function tabellaAnni(lista, scala){
   });
   const chiavi = Object.keys(perAnno).sort();
   const tot = perFamiglia(lista);
-  const max = scala || Math.max.apply(null, chiavi.map(a => perFamiglia(perAnno[a]).tot).concat([1]));
+  const max = scala || Math.max.apply(null, chiavi.map(a => perFamiglia(perAnno[a]).netto).concat([1]));
 
   const righe = chiavi.map(a => {
     const o = perFamiglia(perAnno[a]);
-    const w = Math.max(1, Math.round(o.tot / max * 100));
+    const w = Math.max(1, Math.round(o.netto / max * 100));
     return `<tr>
       <td><b>${a}</b><span class="im-bar"><i style="width:${w}%"></i></span>
         <span class="sub">${perAnno[a].length} ${perAnno[a].length === 1 ? "delega" : "deleghe"}</span></td>
       ${righeFam(o)}
-      <td class="n"><b>${eur(o.tot)}</b></td>
+      <td class="n"><b>${eur(o.netto)}</b></td>
+      <td class="n im-iva">${cell(o.IVA)}</td>
     </tr>`;
   }).join("");
 
   return `<div class="im-t"><table>
-    <thead><tr><th>Anno</th>${testaFam()}<th class="n">In tutto</th></tr></thead>
+    <thead><tr><th>Anno</th>${testaFam()}<th class="n">In tutto<br>senza IVA</th><th class="n im-iva">IVA<br>a parte</th></tr></thead>
     <tbody>${righe}</tbody>
     <tfoot><tr><td>${chiavi.length} ${chiavi.length === 1 ? "anno" : "anni"}</td>
-      ${righeFam(tot)}<td class="n">${eur(tot.tot)}</td></tr></tfoot>
+      ${righeFam(tot)}<td class="n">${eur(tot.netto)}</td><td class="n im-iva">${eur(tot.IVA)}</td></tr></tfoot>
   </table></div>`;
 }
 
@@ -4328,7 +4344,7 @@ function scalaAnni(lista){
     const k = d.az + "|" + String(d.ym || "").slice(0, 4);
     (per[k] = per[k] || []).push(d);
   });
-  return Math.max.apply(null, Object.values(per).map(l => perFamiglia(l).tot).concat([1]));
+  return Math.max.apply(null, Object.values(per).map(l => perFamiglia(l).netto).concat([1]));
 }
 
 /* ── le deleghe che non quadrano col loro totale stampato ───────────────
@@ -4392,7 +4408,7 @@ function vistaAnni(){
       <p class="im-note">Di ${AZ[az]} non ci sono deleghe in archivio.</p></div>`;
     return `<div class="im-az-blocco">
       <h3 class="im-sub-h">${AZ[az]}<span class="src">${l.length} deleghe · ${
-        eur(perFamiglia(l).tot)}</span></h3>
+        eur(perFamiglia(l).netto)} senza IVA · IVA ${eur(perFamiglia(l).IVA)}</span></h3>
       ${tabellaAnni(l, scala)}</div>`;
   }).join("");
 
@@ -4411,15 +4427,16 @@ function vistaAnni(){
       ha messo ciascuna.</p>
     <div class="im-t"><table>
       <thead><tr><th>Anno</th>${AZIENDE.map(k => `<th class="n">${AZ[k]}</th>`).join("")}
-        <th class="n">In tutto</th></tr></thead>
+        <th class="n">In tutto<br>senza IVA</th><th class="n im-iva">IVA<br>a parte</th></tr></thead>
       <tbody>${anniK.map(a => {
-        const parti = AZIENDE.map(k => perFamiglia(perAnno[a].filter(d => d.az === k)).tot);
+        const parti = AZIENDE.map(k => perFamiglia(perAnno[a].filter(d => d.az === k)).netto);
         return `<tr><td><b>${a}</b></td>${parti.map(t => `<td class="n">${cell(t)}</td>`).join("")}
-          <td class="n"><b>${eur(parti.reduce((x, y) => x + y, 0))}</b></td></tr>`;
+          <td class="n"><b>${eur(parti.reduce((x, y) => x + y, 0))}</b></td>
+          <td class="n im-iva">${cell(perFamiglia(perAnno[a]).IVA)}</td></tr>`;
       }).join("")}</tbody>
       <tfoot><tr><td>${anniK.length} ${anniK.length === 1 ? "anno" : "anni"}</td>
-        ${AZIENDE.map(k => `<td class="n">${eur(perFamiglia(lista.filter(d => d.az === k)).tot)}</td>`).join("")}
-        <td class="n">${eur(tot.tot)}</td></tr></tfoot>
+        ${AZIENDE.map(k => `<td class="n">${eur(perFamiglia(lista.filter(d => d.az === k)).netto)}</td>`).join("")}
+        <td class="n">${eur(tot.netto)}</td><td class="n im-iva">${eur(tot.IVA)}</td></tr></tfoot>
     </table></div></div>`;
 
   return `<div class="im-box">
@@ -4449,7 +4466,8 @@ function vistaAnno(){
       <td>${L.MESI_IT[m - 1]}${l.length ? `<span class="sub">${
         l.map(d => esc(d.nome) + (S.sw ? "" : " · " + AZ[d.az])).join(" · ")}</span>` : ""}</td>
       ${righeFam(o)}
-      <td class="n">${l.length ? "<b>" + eur(o.tot) + "</b>" : cell(0)}</td>
+      <td class="n">${l.length ? "<b>" + eur(o.netto) + "</b>" : cell(0)}</td>
+      <td class="n im-iva">${cell(o.IVA)}</td>
     </tr>`);
   }
   const tot = perFamiglia(lista);
@@ -4461,9 +4479,9 @@ function vistaAnno(){
       versare, o che quella delega non l'hai ancora caricata.</p>
     ${scelta}
     <div class="im-t"><table>
-      <thead><tr><th>Mese</th>${testaFam()}<th class="n">In tutto</th></tr></thead>
+      <thead><tr><th>Mese</th>${testaFam()}<th class="n">In tutto<br>senza IVA</th><th class="n im-iva">IVA<br>a parte</th></tr></thead>
       <tbody>${righe.join("")}</tbody>
-      <tfoot><tr><td>${anno}</td>${righeFam(tot)}<td class="n">${eur(tot.tot)}</td></tr></tfoot>
+      <tfoot><tr><td>${anno}</td>${righeFam(tot)}<td class="n">${eur(tot.netto)}</td><td class="n im-iva">${eur(tot.IVA)}</td></tr></tfoot>
     </table></div>
   </div>`;
 }
@@ -4756,6 +4774,240 @@ function vistaPagamenti(){
   </div>${orf}`;
 }
 
+/* ═══════════ lo scadenziario: cosa scadeva, e se è uscito ═══════════
+   Tre tipi di riga. La delega F24 in archivio. La scadenza scritta a mano:
+   quella che lo studio annuncia per posta senza allegare il modello, o che
+   si vuole tenere d'occhio. E la scadenza di calendario (IVA trimestrale,
+   acconto, saldo, paghe del 16) per cui non c'è né l'una né l'altra: è la
+   riga che fa accorgere di una dimenticanza. */
+const SCAD_AZ = ["B", "A"];
+/* più stretto di TRIBUTO: «P.IVA» in un bonifico non è un versamento d'imposta */
+const TRIB_SCAD = /delega|imposte|\bf24\b|tribut|agenzia\s*(delle\s*)?entrate|\binps\b|\binail\b/i;
+const oggiISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+let scadAnno = "2026";
+
+/* gli estratti si sovrappongono: lo stesso movimento in due file conta una volta */
+function uscite(az){
+  const tanti = {};
+  Object.values(S.banca || {}).filter(b => b.az === az).forEach(b => {
+    const qui = {};
+    (b.mov || []).forEach(m => {
+      if (m.importo >= 0 || !TRIB_SCAD.test(m.desc)) return;
+      const k = m.data + "|" + m.importo + "|" + m.desc;
+      (qui[k] = qui[k] || []).push(m);
+    });
+    Object.keys(qui).forEach(k => { if (!tanti[k] || qui[k].length > tanti[k].length) tanti[k] = qui[k]; });
+  });
+  return [].concat(...Object.values(tanti)).map((m, i) => ({ i, data:m.data, desc:m.desc, imp:r2(-m.importo) }))
+    .sort((a, b) => a.data.localeCompare(b.data));
+}
+const piuGiorni = (d, n) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+const coperto = (d, az) => Object.values(S.banca || {}).some(b => b.az === az && b.da <= d && b.a >= piuGiorni(d, 2));
+
+function nomeDelega(d){
+  const cod = (d.items || []).map(i => i.code);
+  const iva = { 6031:"IVA 1° trimestre", 6032:"IVA 2° trimestre", 6033:"IVA 3° trimestre", 6099:"IVA annuale",
+                6013:"IVA acconto", 6035:"IVA acconto" };
+  const fam = [...new Set((d.items || []).map(catDi))];
+  return [...new Set(fam.map(c => c === "IVA" ? (cod.map(x => iva[x]).find(Boolean) || "IVA") : L.CAT[c].lb))].join(" + ");
+}
+
+/* le scadenze che ci si aspetta di vedere, anno per anno */
+function attese(anno){
+  const out = [];
+  const g = (mmgg, a) => (a || anno) + "-" + mmgg;
+  out.push({ per:"saldo", imposta:"IVA saldo annuale (o prima rata)", scad:g("03-16"), cod:["6099"] });
+  out.push({ per:"q1", imposta:"IVA 1° trimestre", scad:g("05-18"), cod:["6031"] });
+  out.push({ per:"q2", imposta:"IVA 2° trimestre", scad:g("08-20"), cod:["6032"] });
+  out.push({ per:"q3", imposta:"IVA 3° trimestre", scad:g("11-16"), cod:["6033"] });
+  out.push({ per:"acc", imposta:"IVA acconto", scad:g("12-28"), cod:["6013", "6035"] });
+  for (let m = 1; m <= 12; m++)
+    out.push({ per:"paghe", imposta:"Paghe: ritenute e contributi", scad:g(String(m).padStart(2, "0") + "-16"), inps:true });
+  return out;
+}
+
+function righeScad(az){
+  const oggi = oggiISO();
+  const ff = Object.values(S.docs).filter(d => d.tipo === "f24" && d.az === az)
+    .map(d => ({ az, d, scad:d.scad || (d.ym + "-16"), importo:r2(d.tot), imposta:nomeDelega(d), fonte:d.nome }));
+  /* una scadenza scritta a mano sparisce quando arriva la sua delega */
+  const mano = (S.scadenze || []).filter(x => x.az === az).filter(x => !ff.some(f =>
+      Math.abs(giorni(x.scad, f.scad)) <= 10 && x.importo > 0 && (Math.abs(f.importo - x.importo) < 0.05
+        || (f.d.items || []).some(i => Math.abs(i.amount - x.importo) < 0.05))))
+    .map(x => Object.assign({ mano:true, fonte:x.nota || "scritta a mano" }, x));
+  const tutte = ff.concat(mano);
+
+  const anni_ = [...new Set(tutte.map(r => r.scad.slice(0, 4)).concat(oggi.slice(0, 4)))]
+    .filter(a => a >= "2026");
+  anni_.forEach(a => attese(a).forEach(t => {
+    if (giorni(oggi, t.scad) > 45) return;                 /* troppo avanti */
+    const c_e = tutte.some(r => {
+      const vicino = Math.abs(giorni(t.scad, r.scad)) <= (t.inps ? 12 : 20);
+      if (t.inps) return vicino && (r.d ? (r.d.items || []).some(i => catDi(i) === "INPS") : /paghe|inps|contribut/i.test(r.imposta));
+      return (r.d && (r.d.items || []).some(i => t.cod.indexOf(i.code) >= 0) && r.scad.slice(0, 4) === a)
+          || (!r.d && vicino && /iva/i.test(r.imposta));
+    });
+    if (!c_e) tutte.push({ az, scad:t.scad, importo:null, imposta:t.imposta, attesa:true,
+                           fonte:"nessuna delega né scadenza in archivio" });
+  }));
+
+  /* abbinamento: prima chi è stato pagato nei giorni giusti, poi i ritardi */
+  const mov = uscite(az), usati = new Set();
+  const libero = (r, prima, dopo) => mov.filter(m => !usati.has(m.i)
+    && giorni(r.scad, m.data) >= -prima && giorni(r.scad, m.data) <= dopo);
+  const ordinate = tutte.slice().sort((a, b) => a.scad.localeCompare(b.scad));
+  const abbina = (prima, dopo) => ordinate.forEach(r => {
+    if (r.pag || !(r.importo > 0)) return;
+    const c = libero(r, prima, dopo);
+    let presi = c.filter(m => Math.abs(m.imp - r.importo) < 0.005)
+      .sort((a, b) => Math.abs(giorni(r.scad, a.data)) - Math.abs(giorni(r.scad, b.data))).slice(0, 1);
+    if (!presi.length)                                     /* la banca a volte spezza in due addebiti */
+      for (let i = 0; i < c.length && !presi.length; i++)
+        for (let j = i + 1; j < c.length; j++)
+          if (c[i].data === c[j].data && Math.abs(c[i].imp + c[j].imp - r.importo) < 0.005){ presi = [c[i], c[j]]; break; }
+    if (presi.length){ presi.forEach(m => usati.add(m.i)); r.pag = presi; }
+  });
+  abbina(5, 10); abbina(20, 75);
+
+  ordinate.forEach(r => {
+    const ritardo = r.pag ? giorni(r.scad, r.pag[0].data) : 0;
+    r.id = r.id || [az, r.scad, r.importo, r.imposta].join("|");
+    if (r.d && r.importo <= 0.005) r.stato = "zero";
+    else if (r.pag) r.stato = ritardo > 5 ? "tardi" : "pagata";
+    else if ((S.pagateAMano || {})[r.id]) r.stato = "amano";
+    else if (r.scad >= oggi) r.stato = "arriva";
+    else if (r.attesa) r.stato = "daProcurare";
+    else r.stato = coperto(r.scad, az) ? "manca" : "senzaEstratto";
+    r.ritardo = ritardo;
+  });
+  return { righe:ordinate, orfani:mov.filter(m => !usati.has(m.i)) };
+}
+
+const STATI = {
+  manca:        { t:"NON risulta pagata", c:"ko", allarme:true },
+  daProcurare:  { t:"manca il documento: chiedere allo studio", c:"ko", allarme:true },
+  senzaEstratto:{ t:"non verificabile: manca l'estratto conto", c:"amb", allarme:true },
+  arriva:       { t:"in scadenza", c:"amb" },
+  tardi:        { t:"pagata in ritardo", c:"amb" },
+  pagata:       { t:"pagata", c:"ok" },
+  amano:        { t:"segnata pagata a mano", c:"ok" },
+  zero:         { t:"compensata, niente da versare", c:"mu" }
+};
+
+function rigaScad(r, conAz){
+  const e = STATI[r.stato], g = giorni(oggiISO(), r.scad);
+  const extra = r.stato === "arriva" ? (g === 0 ? " oggi" : " tra " + g + (g === 1 ? " giorno" : " giorni"))
+              : r.stato === "tardi" ? " di " + r.ritardo + " giorni" : "";
+  const comandi = [
+    r.pag || r.stato === "zero" ? "" : `<button type="button" class="im-b scad-pag" data-id="${esc(r.id)}">${
+      r.stato === "amano" ? "annulla" : "segna pagata"}</button>`,
+    r.mano ? `<button type="button" class="im-b ko scad-del" data-id="${esc(r.id)}">togli</button>` : ""
+  ].join(" ");
+  return `<tr>
+    <td><b>${giorno(r.scad)}</b></td>
+    <td>${esc(r.imposta)}<span class="sub">${conAz ? AZ[r.az] + " · " : ""}${esc(r.fonte)}</span></td>
+    <td class="n">${r.importo == null ? '<span class="zero">?</span>' : eur(r.importo)}</td>
+    <td class="pag-${e.c}">${e.t}${extra}</td>
+    <td>${r.pag ? giorno(r.pag[0].data) + `<span class="sub">${r.pag.length > 1 ? "2 addebiti · " : ""}${esc(r.pag[0].desc.slice(0, 60))}</span>` : ""}</td>
+    <td>${comandi}</td></tr>`;
+}
+const tabScad = (righe, conAz) => `<div class="im-t"><table>
+  <thead><tr><th>Scadenza</th><th>Imposta</th><th class="n">Importo</th><th>Stato</th><th>Pagata il</th><th></th></tr></thead>
+  <tbody>${righe.map(r => rigaScad(r, conAz)).join("")}</tbody></table></div>`;
+
+function boxBanca(az){
+  const e = Object.values(S.banca || {}).filter(b => b.az === az);
+  const fino = e.map(b => b.a).sort().pop();
+  return `<label class="im-drop scad-drop" data-az="${az}">
+    <input type="file" class="scad-file" data-az="${az}" accept=".xls,.xlsx,.csv" multiple hidden>
+    <b>Estratto conto ${AZ[az]}</b>
+    <small>Trascina qui l'Excel della banca, o clicca. ${fino ? "Ultimo movimento caricato: " + giorno(fino) : "Nessun estratto caricato"}</small></label>`;
+}
+
+function vistaScad(){
+  const az = SCAD_AZ.indexOf(S.sw) >= 0 ? [S.sw] : SCAD_AZ;
+  const per = az.map(a => Object.assign({ az:a }, righeScad(a)));
+  const tutte = [].concat(...per.map(p => p.righe));
+  const anni_ = [...new Set(tutte.map(r => r.scad.slice(0, 4)))].sort();
+  const nel = r => scadAnno === "tutti" || r.scad.slice(0, 4) === scadAnno || (scadAnno === "2026" && r.scad > "2026");
+  const allarmi = tutte.filter(r => nel(r) && STATI[r.stato].allarme).sort((a, b) => a.scad.localeCompare(b.scad));
+  const arrivo = tutte.filter(r => r.stato === "arriva").sort((a, b) => a.scad.localeCompare(b.scad));
+
+  return `<div class="im-box">
+    <h2 class="im-h">Scadenziario imposte<span class="src">NSA e Sanitech</span></h2>
+    <p class="im-d">Ogni imposta con la sua scadenza, abbinata all'uscita sul conto. Carica qui
+      gli estratti: un mese senza estratto resta «non verificabile», non «non pagato».</p>
+    <div class="scad-box">${az.map(boxBanca).join("")}</div>
+    <div class="im-dest"><label>Scadenze del: <select class="scad-anno">${["tutti"].concat(anni_).map(a =>
+      `<option value="${a}"${a === scadAnno ? " selected" : ""}>${a === "tutti" ? "tutti gli anni" : a}</option>`).join("")}</select></label></div>
+    <h3 class="im-sub-h">In arrivo</h3>
+    ${arrivo.length ? tabScad(arrivo, true) : '<p class="im-note">Niente in scadenza nei prossimi giorni.</p>'}
+    <h3 class="im-sub-h">Da controllare<span class="src">${allarmi.length}</span></h3>
+    ${allarmi.length ? tabScad(allarmi, true) : '<p class="im-note">Niente in sospeso.</p>'}
+    <h3 class="im-sub-h">Aggiungi una scadenza</h3>
+    <div class="scad-nuova">
+      <select id="scAz">${SCAD_AZ.map(a => `<option value="${a}">${AZ[a]}</option>`).join("")}</select>
+      <input id="scImp" placeholder="Imposta (es. IVA 3° trimestre)">
+      <input id="scData" type="date">
+      <input id="scEuro" placeholder="Importo" inputmode="decimal">
+      <button type="button" class="im-b scad-add">Aggiungi</button>
+    </div>
+  </div>` + per.map(p => `<div class="im-box">
+    <h2 class="im-h">${AZ[p.az]}: tutte le scadenze</h2>
+    ${tabScad(p.righe.filter(nel).reverse(), false)}
+    ${p.orfani.filter(m => scadAnno === "tutti" || m.data >= scadAnno).length ? `
+    <h3 class="im-sub-h">Uscite per tributi non abbinate</h3>
+    <p class="im-note">Pagamenti visti sul conto che non corrispondono a nessuna riga: di solito manca il documento.</p>
+    <div class="im-t"><table><thead><tr><th>Data</th><th>Causale</th><th class="n">Importo</th></tr></thead><tbody>${
+      p.orfani.filter(m => scadAnno === "tutti" || m.data >= scadAnno).reverse().map(m =>
+        `<tr><td>${giorno(m.data)}</td><td>${esc(m.desc.slice(0, 90))}</td><td class="n">${eur(m.imp)}</td></tr>`).join("")
+    }</tbody></table></div>` : ""}
+  </div>`).join("");
+}
+
+function togliVecchi(b){
+  Object.keys(S.banca).forEach(k => { const x = S.banca[k];
+    if (!x.v && x.nome === b.nome && x.az === b.az) delete S.banca[k]; });
+}
+async function caricaEstratti(files, az){
+  let n = 0; const no = [];
+  for (const f of Array.from(files)){
+    let r; try { r = await leggiEstratto(f, az); } catch(e){ r = { ko:"errore" }; }
+    if (r.ko){ no.push(f.name); continue; }
+    const b = Object.assign(r.banca, { az });
+    b.k = ["banca", b.az, b.da, b.a, b.n].join("|");
+    togliVecchi(b); S.banca[b.k] = b; n++;
+  }
+  salva(); renderCarica(); disegna();
+  toast(no.length ? "Non letti: " + no.join(", ") : n + (n === 1 ? " estratto caricato" : " estratti caricati") + " per " + AZ[az]);
+}
+document.addEventListener("click", e => {
+  const pag = e.target.closest(".scad-pag");
+  if (pag){ const m = S.pagateAMano = S.pagateAMano || {}, id = pag.dataset.id;
+    if (m[id]) delete m[id]; else m[id] = oggiISO(); salva(); disegna(); return; }
+  const del = e.target.closest(".scad-del");
+  if (del){ S.scadenze = (S.scadenze || []).filter(x => x.id !== del.dataset.id); salva(); disegna(); return; }
+  if (e.target.closest(".scad-add")){
+    const az = $("#scAz").value, imposta = $("#scImp").value.trim(), scad = $("#scData").value;
+    const importo = window.FFBANCA.num($("#scEuro").value);
+    if (!imposta || !scad){ toast("Scrivi almeno l'imposta e la data"); return; }
+    (S.scadenze = S.scadenze || []).push({ id:"m" + Date.now(), az, imposta, scad, importo:importo == null ? null : r2(importo), nota:"scritta a mano" });
+    salva(); disegna();
+  }
+});
+document.addEventListener("change", e => {
+  const f = e.target.closest(".scad-file");
+  if (f){ if (f.files.length) caricaEstratti(f.files, f.dataset.az); return; }
+  const a = e.target.closest(".scad-anno");
+  if (a){ scadAnno = a.value; disegna(); }
+});
+["dragover", "drop"].forEach(ev => document.addEventListener(ev, e => {
+  const z = e.target.closest && e.target.closest(".scad-drop");
+  if (!z) return;
+  e.preventDefault();
+  if (ev === "drop" && e.dataTransfer.files.length) caricaEstratti(e.dataTransfer.files, z.dataset.az);
+}));
+
 /* ── l'archivio dei documenti ────────────────────────────────────────── */
 function vistaNote(){
   if (!S.note) return `<div class="im-box">
@@ -5015,7 +5267,7 @@ function disegna(){
       sw === k ? ' aria-pressed="true"' : ""}>${lb}</button>`).join("");
   $("#imTabs").innerHTML = VISTE.map(v => `<button type="button" role="tab" data-v="${v.k}"${
     S.vista === v.k ? ' aria-selected="true"' : ""}>${v.lb}</button>`).join("");
-  const f = { anni:vistaAnni, anno:vistaAnno, codici:vistaCodici,
+  const f = { scad:vistaScad, anni:vistaAnni, anno:vistaAnno, codici:vistaCodici,
               prospetti:vistaProspetti, pagamenti:vistaPagamenti,
               note:vistaNote, docs:vistaDocs }[S.vista] || vistaAnni;
   $("#imVista").innerHTML = f() + (S.vista === "docs" ? '<div id="fnNuvola"></div><div id="fdDeposito"></div>' : "");
