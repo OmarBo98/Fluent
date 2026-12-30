@@ -4666,7 +4666,7 @@ function abbinaPagamenti(){
       const tot = r2(d.tot);
       /* senza scadenza stampata si prende il 16 del mese, che è il
          giorno in cui si versa */
-      const quando = d.scad || ((d.ym || "") + "-16");
+      const quando = String(d.scad || "").length === 10 ? d.scad : ((d.ym || "") + "-16");
       if (tot <= 0.005) return { d, quando, stato:"zero" };
 
       const pari = mov.filter(m => !usati.has(m.i)
@@ -4829,7 +4829,7 @@ function attese(anno){
 function righeScad(az){
   const oggi = oggiISO();
   const ff = Object.values(S.docs).filter(d => d.tipo === "f24" && d.az === az)
-    .map(d => ({ az, d, scad:d.scad || (d.ym + "-16"), importo:r2(d.tot), imposta:nomeDelega(d), fonte:d.nome }));
+    .map(d => ({ az, d, scad:String(d.scad || "").length === 10 ? d.scad : d.ym + "-16", importo:r2(d.tot), imposta:nomeDelega(d), fonte:d.nome }));
   /* una scadenza scritta a mano sparisce quando arriva la sua delega */
   const mano = (S.scadenze || []).filter(x => x.az === az).filter(x => !ff.some(f =>
       Math.abs(giorni(x.scad, f.scad)) <= 10 && x.importo > 0 && (Math.abs(f.importo - x.importo) < 0.05
