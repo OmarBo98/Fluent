@@ -3774,7 +3774,8 @@ function perFamiglia(lista){
   const o = {}; L.ORD.forEach(c => o[c] = 0);
   lista.forEach(d => (d.items || []).forEach(it => { o[catDi(it)] += val(it); }));
   L.ORD.forEach(c => o[c] = r2(o[c]));
-  o.tot = r2(L.ORD.reduce((s, c) => s + o[c], 0));
+  o.SENZA = r2(lista.reduce((s, d) => s + (d.senza || 0), 0));
+  o.tot = r2(L.ORD.reduce((s, c) => s + o[c], 0) + o.SENZA);
   o.netto = r2(o.tot - (o.IVA || 0));      /* «in tutto» a schermo: l'IVA sta a parte */
   return o;
 }
@@ -4295,10 +4296,11 @@ function vuotoHTML(){
 
 const SENZA_IVA = () => L.ORD.filter(c => c !== "IVA");
 function testaFam(){
-  return SENZA_IVA().map(c => `<th class="n" title="${esc(L.CAT[c].d)}">${esc(L.CAT[c].lb.split(" ")[0])}</th>`).join("");
+  return SENZA_IVA().map(c => `<th class="n" title="${esc(L.CAT[c].d)}">${esc(L.CAT[c].lb.split(" ")[0])}</th>`).join("")
+    + '<th class="n" title="F24 addebitati sul conto di cui non c\'è il modello">Senza<br>modello</th>';
 }
 function righeFam(o){
-  return SENZA_IVA().map(c => `<td class="n">${cell(o[c])}</td>`).join("");
+  return SENZA_IVA().map(c => `<td class="n">${cell(o[c])}</td>`).join("") + `<td class="n">${cell(o.SENZA)}</td>`;
 }
 
 /* ── tutti gli anni ──────────────────────────────────────────────────
@@ -4322,7 +4324,7 @@ function tabellaAnni(lista, scala){
     const w = Math.max(1, Math.round(o.netto / max * 100));
     return `<tr>
       <td><b>${a}</b><span class="im-bar"><i style="width:${w}%"></i></span>
-        <span class="sub">${perAnno[a].length} ${perAnno[a].length === 1 ? "delega" : "deleghe"}</span></td>
+        <span class="sub">${perAnno[a].filter(d => !d.virt).length} deleghe</span></td>
       ${righeFam(o)}
       <td class="n"><b>${eur(o.netto)}</b></td>
       <td class="n im-iva">${cell(o.IVA)}</td>
@@ -4383,7 +4385,7 @@ function bloccoQuadratura(lista){
 }
 
 function vistaAnni(){
-  const lista = f24();
+  const V = versato(), lista = V.lista;
   if (!lista.length) return vuotoHTML();
 
   const spiega = `<p class="im-d">Quello che è uscito di cassa in ogni anno solare, diviso per
@@ -4398,7 +4400,7 @@ function vistaAnni(){
   /* una sola azienda scelta in alto: una tabella e basta */
   if (S.sw) return `<div class="im-box">
     <h2 class="im-h">Tutte le imposte, anno per anno<span class="src">${AZ[S.sw]}</span></h2>
-    ${spiega}${tabellaAnni(lista)}${legenda}</div>${bloccoQuadratura(lista)}`;
+    ${spiega}${tabellaAnni(lista)}${legenda}</div>${bloccoEscluse(V)}${bloccoQuadratura(f24())}`;
 
   const scala = scalaAnni(lista);
   const blocchi = AZIENDE.map(az => {
@@ -4407,7 +4409,7 @@ function vistaAnni(){
       <h3 class="im-sub-h">${AZ[az]}</h3>
       <p class="im-note">Di ${AZ[az]} non ci sono deleghe in archivio.</p></div>`;
     return `<div class="im-az-blocco">
-      <h3 class="im-sub-h">${AZ[az]}<span class="src">${l.length} deleghe · ${
+      <h3 class="im-sub-h">${AZ[az]}<span class="src">${l.filter(d => !d.virt).length} deleghe · ${
         eur(perFamiglia(l).netto)} senza IVA · IVA ${eur(perFamiglia(l).IVA)}</span></h3>
       ${tabellaAnni(l, scala)}</div>`;
   }).join("");
@@ -4441,7 +4443,7 @@ function vistaAnni(){
 
   return `<div class="im-box">
     <h2 class="im-h">Tutte le imposte, anno per anno</h2>
-    ${spiega}${blocchi}${legenda}</div>${insieme}${bloccoQuadratura(lista)}`;
+    ${spiega}${blocchi}${legenda}</div>${insieme}${bloccoEscluse(V)}${bloccoQuadratura(f24())}`;
 }
 
 /* ── un anno, mese per mese ──────────────────────────────────────────── */
@@ -4449,7 +4451,8 @@ function vistaAnno(){
   const as = anni();
   if (!as.length) return vuotoHTML();
   const anno = String(S.anno && as.indexOf(String(S.anno)) >= 0 ? S.anno : as[as.length - 1]);
-  const lista = f24().filter(d => String(d.ym || "").slice(0, 4) === anno);
+  const V = versato();
+  const lista = V.lista.filter(d => String(d.ym || "").slice(0, 4) === anno);
   const scelta = `<div class="im-dest"><label>Anno:
     <select class="im-anno">${as.map(a =>
       `<option${a === anno ? " selected" : ""}>${a}</option>`).join("")}</select></label></div>`;
@@ -4483,7 +4486,7 @@ function vistaAnno(){
       <tbody>${righe.join("")}</tbody>
       <tfoot><tr><td>${anno}</td>${righeFam(tot)}<td class="n">${eur(tot.netto)}</td><td class="n im-iva">${eur(tot.IVA)}</td></tr></tfoot>
     </table></div>
-  </div>`;
+  </div>${bloccoEscluse(V, anno)}`;
 }
 
 /* ── i codici tributo ────────────────────────────────────────────────── */
@@ -4885,6 +4888,20 @@ function righeScad(az){
     if (presi.length){ presi.forEach(m => usati.add(m.i)); r.pag = presi; }
   });
   abbina(5, 10); abbina(20, 75);
+  ordinate.forEach(r => {                /* pagata in ritardo: l'addebito porta qualche euro di interessi */
+    if (r.pag || !(r.importo > 0)) return;
+    const tol = Math.min(5, Math.max(0.5, r.importo * 0.005)), perGiorno = {};
+    libero(r, 1, 75).forEach(m => (perGiorno[m.data] = perGiorno[m.data] || []).push(m));
+    let meglio = null;
+    const cerca = (g, da, somma, presa) => {
+      const d = Math.abs(somma - r.importo);
+      if (presa.length && d <= tol && (!meglio || d < meglio.d)) meglio = { d, presa };
+      if (presa.length === 4) return;
+      for (let i = da; i < Math.min(g.length, 24); i++) cerca(g, i + 1, somma + g[i].imp, presa.concat(g[i]));
+    };
+    Object.values(perGiorno).forEach(g => cerca(g, 0, 0, []));
+    if (meglio){ meglio.presa.forEach(m => usati.add(m.i)); r.pag = meglio.presa; }
+  });
 
   ordinate.forEach(r => {
     const ritardo = r.pag ? giorni(r.scad, r.pag[0].data) : 0;
@@ -5024,6 +5041,48 @@ document.addEventListener("change", e => {
   e.preventDefault();
   if (ev === "drop" && e.dataTransfer.files.length) caricaEstratti(e.dataTransfer.files, z.dataset.az);
 }));
+
+/* ═══════════ le somme: quello che è uscito, non quello che si doveva ═══════
+   Dove c'è l'estratto conto comanda il conto: la delega non trovata (o
+   sostituita da una rateazione) non si somma, la scadenza pagata senza
+   modello sì, e le deleghe addebitate di cui non c'è nessun documento
+   finiscono in «Senza modello». Dove l'estratto manca, resta la delega. */
+const CODICE_A_MANO = t => /iva.*1/i.test(t) ? "6031" : /iva.*2/i.test(t) ? "6032" : /iva.*3/i.test(t) ? "6033"
+  : /iva.*acconto/i.test(t) ? "6013" : /iva/i.test(t) ? "6099" : /ritenut/i.test(t) ? "1040" : "";
+function versato(){
+  const lista = [], fuori = [], incerte = [];
+  lista.push(...f24().filter(d => SCAD_AZ.indexOf(d.az) < 0));
+  SCAD_AZ.filter(az => !S.sw || S.sw === az).forEach(az => {
+    const R = righeScad(az);
+    R.righe.forEach(r => {
+      if (r.attesa) return;
+      const pagata = !!r.pag || r.stato === "amano";
+      if (r.d){
+        if (r.stato === "manca") fuori.push(r);
+        else if (r.stato !== "arriva"){ lista.push(r.d); if (r.stato === "senzaEstratto") incerte.push(r); }
+      } else if (pagata){
+        const quando = r.pag ? r.pag[0].data : r.scad, code = CODICE_A_MANO(r.imposta);
+        lista.push({ az, ym:quando.slice(0, 7), virt:true, nome:"pagata senza modello: " + r.imposta,
+                     items:code ? [{ code, amount:r.importo }] : [], senza:code ? 0 : r.importo });
+      } else if (r.stato !== "arriva") fuori.push(r);
+    });
+    R.orfani.filter(m => /delega/i.test(m.desc)).forEach(m => lista.push({
+      az, ym:m.data.slice(0, 7), virt:true, nome:"addebito F24 senza modello", items:[], senza:m.imp }));
+  });
+  return { lista, fuori, incerte };
+}
+function bloccoEscluse(V, anno){
+  const nel = r => !anno || r.scad.slice(0, 4) === anno;
+  const f = V.fuori.filter(r => nel(r) && r.importo > 0).sort((a, b) => b.scad.localeCompare(a.scad));
+  const inc = V.incerte.filter(nel);
+  if (!f.length && !inc.length) return "";
+  return `<div class="im-box"><h2 class="im-h">Cosa NON è nelle somme qui sopra</h2>
+    ${f.length ? `<p class="im-d">Scadenze per cui sul conto caricato non c'è l'addebito. Se le hai pagate da un altro
+      conto, vai nello Scadenziario e premi «segna pagata»: tornano nelle somme.</p>${tabScad(f, !S.sw)}` : ""}
+    ${inc.length ? `<p class="im-note"><b>Sommate ma non verificabili</b> perché manca l'estratto conto di quei giorni:
+      ${inc.length} deleghe per ${eur(inc.reduce((t, r) => t + r.importo, 0))}.</p>` : ""}
+  </div>`;
+}
 
 /* ── l'archivio dei documenti ────────────────────────────────────────── */
 function vistaNote(){
