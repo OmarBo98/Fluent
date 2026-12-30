@@ -2909,7 +2909,7 @@ body{margin:0;background:var(--s-paper);color:var(--s-ink);
    fa saltare l'intero blocco — questa versione ci sarebbe cascata dentro
    subito, se l'avessi scritta qui fuori. Fuori esce solo window.FFL. */
 (function(){
-const VERSIONE = '2026-12-30b';
+const VERSIONE = '2026-12-30';
 
 if(window.pdfjsLib){try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}catch(_){}}
 const euIt=s=>{if(s==null)return 0;const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(v)?0:v;};
@@ -4865,10 +4865,23 @@ function righeScad(az){
     const c = libero(r, prima, dopo);
     let presi = c.filter(m => Math.abs(m.imp - r.importo) < (m.circa ? 5.005 : 0.005))
       .sort((a, b) => (!!a.circa - !!b.circa) || Math.abs(giorni(r.scad, a.data)) - Math.abs(giorni(r.scad, b.data))).slice(0, 1);
-    if (!presi.length)                                     /* la banca a volte spezza in due addebiti */
-      for (let i = 0; i < c.length && !presi.length; i++)
-        for (let j = i + 1; j < c.length; j++)
-          if (c[i].data === c[j].data && Math.abs(c[i].imp + c[j].imp - r.importo) < 0.005){ presi = [c[i], c[j]]; break; }
+    if (!presi.length){          /* la banca a volte spezza una delega in più addebiti dello stesso giorno */
+      const perGiorno = {};
+      c.forEach(m => (perGiorno[m.data] = perGiorno[m.data] || []).push(m));
+      for (const g of Object.values(perGiorno)){
+        const cerca = (da, resto, presa, circa) => {
+          if (presa.length > 1 && Math.abs(resto) < (circa ? 5.005 : 0.005)) return presa;
+          if (presa.length === 6) return null;
+          for (let i = da; i < Math.min(g.length, 24); i++){
+            const x = cerca(i + 1, resto - g[i].imp, presa.concat(g[i]), circa || g[i].circa);
+            if (x) return x;
+          }
+          return null;
+        };
+        presi = cerca(0, r.importo, [], false) || [];
+        if (presi.length) break;
+      }
+    }
     if (presi.length){ presi.forEach(m => usati.add(m.i)); r.pag = presi; }
   });
   abbina(5, 10); abbina(20, 75);
@@ -4912,7 +4925,7 @@ function rigaScad(r, conAz){
     <td>${esc(r.imposta)}<span class="sub">${conAz ? AZ[r.az] + " · " : ""}${esc(r.fonte)}</span></td>
     <td class="n">${r.importo == null ? '<span class="zero">?</span>' : eur(r.importo)}</td>
     <td class="pag-${e.c}">${e.t}${extra}</td>
-    <td>${r.pag ? giorno(r.pag[0].data) + `<span class="sub">${r.pag.length > 1 ? "2 addebiti · " : ""}${r.pag[0].circa ? "importo da ricontrollare: ricarica l'estratto · " : ""}${esc(r.pag[0].desc.slice(0, 60))}</span>` : ""}</td>
+    <td>${r.pag ? giorno(r.pag[0].data) + `<span class="sub">${r.pag.length > 1 ? r.pag.length + " addebiti · " : ""}${r.pag.some(m => m.circa) ? "importo da ricontrollare: ricarica l'estratto · " : ""}${esc(r.pag[0].desc.slice(0, 60))}</span>` : ""}</td>
     <td>${comandi}</td></tr>`;
 }
 const tabScad = (righe, conAz) => `<div class="im-t"><table>
