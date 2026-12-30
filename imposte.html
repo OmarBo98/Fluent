@@ -2904,7 +2904,7 @@ body{margin:0;background:var(--s-paper);color:var(--s-ink);
    fa saltare l'intero blocco — questa versione ci sarebbe cascata dentro
    subito, se l'avessi scritta qui fuori. Fuori esce solo window.FFL. */
 (function(){
-const VERSIONE = '2026-11-19';
+const VERSIONE = '2026-12-30';
 
 if(window.pdfjsLib){try{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}catch(_){}}
 const euIt=s=>{if(s==null)return 0;const v=parseFloat(String(s).replace(/\./g,'').replace(',','.'));return isNaN(v)?0:v;};
@@ -3192,7 +3192,11 @@ function cfDaTesto(t){
    deleghe di NSA sotto Sanitech. Il nome invece c'e' scritto. */
 function aziendaDaTesto(t){
   const s = String(t || '');
+  /* La cooperativa e la srl si chiamano tutte e due Sanitech: si guarda la
+     parola «coop» attaccata al nome. Attaccata, perché su una delega della
+     srl «cooperativo» c'è spesso scritto lo stesso: è il nome della banca. */
   if (/nuove\s+soluzioni\s+ambientali|\bN\.?S\.?A\.?\b/i.test(s)) return 'B';
+  if (/sanitech[\s._-]*(soc(iet[aà]'?|\.)?[\s._-]*)?coop|\bcoop(erativa|\.)?[\s._-]*sanitech/i.test(s)) return 'C';
   if (/sanitech/i.test(s)) return 'A';
   return null;
 }
@@ -3571,7 +3575,7 @@ const RE_SEZ = /^\s*(nsa|sanitech|soc\.?\s*coop|bs\s*project)[^\d]{0,12}(20\d\d)
 const RE_FLUSSO = /^\s*flusso abituale/i;
 const RE_SCAD = /^\s*scadenziario/i;
 
-function azDa(s){ return /nsa/i.test(s) ? "B" : "A"; }
+function azDa(s){ return /nsa/i.test(s) ? "B" : /coop/i.test(s) ? "C" : "A"; }
 
 function leggi(testo){
   const righe = String(testo).replace(/\r/g, "").split("\n");
@@ -3654,7 +3658,10 @@ window.FFAPP = { leggi, importiDi, numIt, dataDi, famRiga, scadenzaDi, FAM, MESI
 
 const L = window.FFL;
 const $ = s => document.querySelector(s);
-const AZ = { A:"Sanitech", B:"NSA" };
+const AZ = { A:"Sanitech", B:"NSA", C:"Coop Sanitech" };
+const AZIENDE = Object.keys(AZ);
+const opzioniAz = scelta => AZIENDE.map(k =>
+  `<option value="${k}"${k === scelta ? " selected" : ""}>${AZ[k]}</option>`).join("");
 const LS = "FF_IMPOSTE";
 
 /* ── l'archivio ─────────────────────────────────────────────────────────
@@ -3785,7 +3792,7 @@ const anni = () => [...new Set(f24().concat(prosp())
    2. la ragione sociale stampata in testa al documento. Serve per il
       PRIMO documento di un'azienda, quando il suo codice fiscale è
       ancora sconosciuto: senza questo passo, trascinando insieme le
-      deleghe delle due aziende finirebbero tutte in quella selezionata;
+      deleghe di aziende diverse finirebbero tutte in quella selezionata;
    3. la scelta fatta nel riquadro, che è l'ultima parola solo quando il
       documento non dice niente di sé.
 
@@ -3894,12 +3901,12 @@ function righeLette(file, r){
   if (r.note) return [["Appunti letti, da confermare", r.note.voci.length + " voci"],
                       ["Anni", (r.note.anni || []).join(", ") || "—"]];
   if (r.banca){ const b = r.banca;
-    return [["Movimenti letti, da confermare", b.n], ["Azienda", (b.az === "A" ? "Sanitech" : "NSA")],
+    return [["Movimenti letti, da confermare", b.n], ["Azienda", AZ[b.az]],
             ["Dal", b.da + "  al  " + b.a]]; }
   const d = r.doc; if (!d) return [["Non riconosco il documento", "né delega, né prospetto, né estratto conto"]];
   const out = [[(d.tipo === "f24" ? "Delega F24 letta" : "Prospetto letto") + ", da confermare",
                 d.n + (d.n === 1 ? " riga" : " righe")]];
-  out.push(["Azienda", (d.az === "A" ? "Sanitech" : "NSA")]);
+  out.push(["Azienda", AZ[d.az]]);
   if (d.ym) out.push(["Mese di competenza", d.ym]);
   if (d.scad) out.push(["Scadenza", d.scad]);
   if (d.tot != null) out.push(["Totale", eur(d.tot)]);
@@ -4029,7 +4036,7 @@ function renderCarica(){
 
   $("#imCarica").innerHTML = `
     <h2 class="im-h">Carica F24 e prospetti contabili</h2>
-    <p class="im-d">Trascinali tutti insieme, di quanti anni vuoi e di tutte e due le
+    <p class="im-d">Trascinali tutti insieme, di quanti anni vuoi e di tutte le
       aziende: ogni delega dice da sé la sua scadenza, il mese di competenza e di chi è —
       dalla ragione sociale stampata in testa e dal codice fiscale. Non serve dire a quale
       mese o a quale azienda appartiene. Gli <b>estratti conto in Excel</b> vanno qui dentro
@@ -4039,8 +4046,7 @@ function renderCarica(){
     <div class="im-dest">
       <label>Se un documento non dice di chi è, mettilo in:
         <select id="imDest">
-          <option value="A"${S.sw === "B" ? "" : " selected"}>Sanitech</option>
-          <option value="B"${S.sw === "B" ? " selected" : ""}>NSA</option>
+          ${opzioniAz(S.sw || "A")}
         </select>
       </label>
       <span class="mu">${n ? n + (n === 1 ? " documento in archivio" : " documenti in archivio") : "archivio vuoto"}${
@@ -4220,7 +4226,8 @@ const scartoG = (v, d) => v.data && (d.scad || d.ym || "").length >= 10
 function controlloScadenze(){
   const n = S.note;
   if (!n || !n.scadenze || !n.scadenze.length) return null;
-  const az = S.sw ? [S.sw] : ["A", "B"];
+  /* la cooperativa entra nel controllo solo se gli appunti parlano di lei */
+  const az = S.sw ? [S.sw] : AZIENDE.filter(a => a !== "C" || noteVoci().some(v => v.az === a));
   const anni = [...new Set(f24().map(d => +String(d.ym || "").slice(0, 4))
                  .concat(noteVoci().map(v => v.anno)).filter(Boolean))].sort();
   const righe = [];
@@ -4280,7 +4287,7 @@ function righeFam(o){
 }
 
 /* ── tutti gli anni ──────────────────────────────────────────────────
-   Le due aziende hanno tabelle separate, perché sommarle non risponde a
+   Ogni azienda ha la sua tabella, perché sommarle non risponde a
    nessuna domanda: pagano tributi diversi, su imponibili diversi, e un
    totale unico nasconde proprio quello che si vuole vedere — se una
    delle due è cresciuta e l'altra no. La scala delle barre però è una
@@ -4314,7 +4321,7 @@ function tabellaAnni(lista, scala){
   </table></div>`;
 }
 
-/* la scala comune: l'anno più caro fra tutte e due le aziende */
+/* la scala comune: l'anno più caro fra tutte le aziende */
 function scalaAnni(lista){
   const per = {};
   lista.forEach(d => {
@@ -4378,7 +4385,7 @@ function vistaAnni(){
     ${spiega}${tabellaAnni(lista)}${legenda}</div>${bloccoQuadratura(lista)}`;
 
   const scala = scalaAnni(lista);
-  const blocchi = ["A", "B"].map(az => {
+  const blocchi = AZIENDE.map(az => {
     const l = lista.filter(d => d.az === az);
     if (!l.length) return `<div class="im-az-blocco">
       <h3 class="im-sub-h">${AZ[az]}</h3>
@@ -4399,22 +4406,19 @@ function vistaAnni(){
   const anniK = Object.keys(perAnno).sort();
   const tot = perFamiglia(lista);
   const insieme = `<div class="im-box">
-    <h2 class="im-h">Le due insieme</h2>
+    <h2 class="im-h">Tutte insieme</h2>
     <p class="im-d">Il totale del gruppo, anno per anno: quanto è uscito in tutto e quanto ci
       ha messo ciascuna.</p>
     <div class="im-t"><table>
-      <thead><tr><th>Anno</th><th class="n">${AZ.A}</th><th class="n">${AZ.B}</th>
+      <thead><tr><th>Anno</th>${AZIENDE.map(k => `<th class="n">${AZ[k]}</th>`).join("")}
         <th class="n">In tutto</th></tr></thead>
       <tbody>${anniK.map(a => {
-        const oa = perFamiglia(perAnno[a].filter(d => d.az === "A"));
-        const ob = perFamiglia(perAnno[a].filter(d => d.az === "B"));
-        return `<tr><td><b>${a}</b></td><td class="n">${cell(oa.tot)}</td>
-          <td class="n">${cell(ob.tot)}</td>
-          <td class="n"><b>${eur(oa.tot + ob.tot)}</b></td></tr>`;
+        const parti = AZIENDE.map(k => perFamiglia(perAnno[a].filter(d => d.az === k)).tot);
+        return `<tr><td><b>${a}</b></td>${parti.map(t => `<td class="n">${cell(t)}</td>`).join("")}
+          <td class="n"><b>${eur(parti.reduce((x, y) => x + y, 0))}</b></td></tr>`;
       }).join("")}</tbody>
       <tfoot><tr><td>${anniK.length} ${anniK.length === 1 ? "anno" : "anni"}</td>
-        <td class="n">${eur(perFamiglia(lista.filter(d => d.az === "A")).tot)}</td>
-        <td class="n">${eur(perFamiglia(lista.filter(d => d.az === "B")).tot)}</td>
+        ${AZIENDE.map(k => `<td class="n">${eur(perFamiglia(lista.filter(d => d.az === k)).tot)}</td>`).join("")}
         <td class="n">${eur(tot.tot)}</td></tr></tfoot>
     </table></div></div>`;
 
@@ -4923,7 +4927,7 @@ function bloccoScadenze(){
   if (!buchi.length) return `<div class="im-box">
     <h2 class="im-h">Lo scadenziario</h2>
     <p class="im-d">Ogni scadenza fissa del tuo foglio risulta coperta, in tutti gli anni e
-      per tutte e due le aziende.</p></div>`;
+      per tutte le aziende.</p></div>`;
   const M = window.FFAPP ? window.FFAPP.MESI : [];
   return `<div class="im-box">
     <h2 class="im-h">Lo scadenziario dice che manca qualcosa<span class="src">${buchi.length}</span></h2>
@@ -4988,8 +4992,7 @@ function vistaDocs(){
         <td><span class="im-pill ${d.tipo === "f24" ? "f24" : "pro"}">${
           d.tipo === "f24" ? "F24" : "prospetto"}</span></td>
         <td><select class="im-in doc-az">
-          <option value="A"${d.az === "A" ? " selected" : ""}>Sanitech</option>
-          <option value="B"${d.az === "B" ? " selected" : ""}>NSA</option></select></td>
+          ${opzioniAz(d.az)}</select></td>
         <td>${d.tipo === "prosp"
           ? `<select class="im-in doc-ym">${mesiOpt(d.ym)}</select>`
           : meseIt(d.ym)}</td>
@@ -5007,7 +5010,7 @@ function vistaDocs(){
 
 function disegna(){
   const sw = S.sw;
-  $("#imSw").innerHTML = [["", "Tutte"], ["A", "Sanitech"], ["B", "NSA"]]
+  $("#imSw").innerHTML = [["", "Tutte"]].concat(Object.entries(AZ))
     .map(([k, lb]) => `<button type="button" data-sw="${k}"${
       sw === k ? ' aria-pressed="true"' : ""}>${lb}</button>`).join("");
   $("#imTabs").innerHTML = VISTE.map(v => `<button type="button" role="tab" data-v="${v.k}"${
